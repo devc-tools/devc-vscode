@@ -1,0 +1,118 @@
+{
+  "name": "devc-sidebar-vscode",
+  "displayName": "devc Sidebar",
+  "publisher": "devc-tools",
+  "description": "devc web's repo cards in a VS Code sidebar: every herdr-core terminal and agent, by repo and machine.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/devc-tools/devc-vscode.git"
+  },
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "^1.138.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "activationEvents": [
+    "onView:devcSidebar.cards"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "devcSidebar",
+          "title": "devc",
+          "icon": "resources/devc-sidebar.svg"
+        }
+      ]
+    },
+    "views": {
+      "devcSidebar": [
+        {
+          "id": "devcSidebar.cards",
+          "name": "Repos",
+          "type": "webview"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "devcSidebar.refresh",
+        "title": "Refresh",
+        "category": "devc Sidebar",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "devcSidebar.group.none",
+        "title": "List Every Repo Together",
+        "category": "devc Sidebar"
+      },
+      {
+        "command": "devcSidebar.group.machine",
+        "title": "Group Repos by Machine",
+        "category": "devc Sidebar"
+      },
+      {
+        "command": "devcSidebar.group.repo",
+        "title": "Group Each Repo with Its Worktrees",
+        "category": "devc Sidebar"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "devcSidebar.refresh",
+          "when": "view == devcSidebar.cards",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "devc Sidebar",
+      "properties": {
+        "devcSidebar.hcPath": {
+          "type": "string",
+          "default": "hc",
+          "scope": "application",
+          "markdownDescription": "The herdr-core CLI: a name on `PATH` or an absolute path. When `hc` is not on the extension host's `PATH`, `~/.local/bin/hc` is tried."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run build",
+    "compile": "tsc -p ./ && tsc -p src/webview",
+    "bundle": "node esbuild.mjs",
+    "build": "npm run compile && npm run bundle",
+    "watch": "tsc -watch -p ./",
+    "lint": "eslint src",
+    "unit": "mocha --ui tdd out/test/model.test.js out/test/git.test.js out/test/hc.test.js",
+    "pretest": "npm run build && npm run lint",
+    "test": "vscode-test",
+    "package:dev": "vsce package --no-dependencies -o devc-sidebar-vscode-dev.vsix && code --install-extension devc-sidebar-vscode-dev.vsix"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "24.x",
+    "@types/vscode": "^1.138.0",
+    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-electron": "^3.0.0",
+    "@vscode/vsce": "^4.0.0",
+    "esbuild": "0.28.2",
+    "eslint": "^10.5.0",
+    "mocha": "^11.7.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.61.1"
+  },
+  "overrides": {
+    "diff": "^8.0.4",
+    "serialize-javascript": "^7.0.6",
+    "glob": "^14.0.3",
+    "minimatch": "^11.0.3"
+  }
+}

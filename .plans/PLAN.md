@@ -48,6 +48,8 @@
 
 - [herdr Sessions Tree](herdr-sessions-tree.md) — a Sessions view first in the sidebar: running sessions as one row per space (space name, then `session · ssh devbox · 1 done`; environment icon), expandable to tabs and panes, above Stopped sessions; selected session highlighted, row buttons to start / stop / delete / add a space.
 
+- [devc Sidebar](devc-sidebar-extension.md) — a new `devc-sidebar-vscode` extension: devc web's repo cards in a webview sidebar over herdr-core (`hc connect`), every terminal of every machine as cards per repo checkout, git read on the machine, grouping, attach in VS Code terminals; later phases add files (language features), git sections and triage.
+
 ### Completed
 
 - [herdr Commit Changes](archived/herdr-commit-changes.md) — Active Pane's baseline section replaced by Uncommitted plus expandable Commits (vs the default branch, else recent), with a toggle to show only files this pane's agent changed while working. ✅ Done (manual checks pending; snapshots run without the repo as an alternate so git cannot freshen its objects)

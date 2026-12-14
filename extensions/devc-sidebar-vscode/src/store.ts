@@ -1,0 +1,146 @@
+// What the Repos view shows, kept current: every live terminal (HcSubscription), each folder's git
+// (read through `machine.exec` when first seen, then at most every 20 s while the view is visible,
+// six at a time) and which machines are away (`machine.list` every 5 s while visible). No `vscode`
+// import, so a script can drive it against a live herdr-core.
+
+import { decodeExec, type HcClient, type HcExecResult, type HcMachine, type HcOpen, HcSubscription, type HcTerminal } from './hc';
+import { readGit, type Exec } from './git';
+import { buildCards, folderKey, type Card, type GitInfo, type Row, toRow } from './model';
+
+const RECHECK_MS = 20000;
+const AT_ONCE = 6;
+const MACHINES_MS = 5000;
+
+export interface StoreHandlers {
+	/** Cards or machines changed. */
+	changed(): void;
+	/** herdr-core is unreachable (`why`) or back (null). */
+	health(why: string | null): void;
+}
+
+export class Store {
+	private readonly sub: HcSubscription;
+	private terminals: HcTerminal[] = [];
+	private readonly git = new Map<string, GitInfo | null>();
+	private readonly checked = new Map<string, number>();
+	private reading = false;
+	private visible = true;
+	private machineTimer: ReturnType<typeof setInterval> | undefined;
+	private gitTimer: ReturnType<typeof setInterval> | undefined;
+	/** machine name → why it's away */
+	away: Record<string, string> = {};
+
+	constructor(private readonly client: HcClient, open: HcOpen, private readonly handlers: StoreHandlers) {
+		this.sub = new HcSubscription(open, {
+			changed: (map) => {
+				this.terminals = [...map.values()].filter((t) => t.state !== 'finished');
+				this.handlers.changed();
+				this.readDue();
+			},
+			health: (why) => this.handlers.health(why),
+		});
+		this.setVisible(true);
+	}
+
+	readonly exec: Exec = async (argv, cwd, machine, timeout) => {
+		const r = await this.client.call<HcExecResult>('machine.exec', { argv, cwd, timeout, ...(machine ? { on: machine } : {}) });
+		return decodeExec(r);
+	};
+
+	rows(): Row[] {
+		return this.terminals.map(toRow);
+	}
+
+	cards(): Card[] {
+		return buildCards(this.rows(), this.git);
+	}
+
+	/** Polls only while the view shows. */
+	setVisible(visible: boolean): void {
+		this.visible = visible;
+		clearInterval(this.machineTimer);
+		clearInterval(this.gitTimer);
+		if (visible) {
+			void this.readMachines();
+			this.readDue();
+			this.machineTimer = setInterval(() => void this.readMachines(), MACHINES_MS);
+			this.gitTimer = setInterval(() => this.readDue(), RECHECK_MS / 4);
+		}
+	}
+
+	/** A fresh snapshot, and every folder's git read again. */
+	refresh(): void {
+		this.checked.clear();
+		this.sub.restart();
+		void this.readMachines();
+	}
+
+	dispose(): void {
+		clearInterval(this.machineTimer);
+		clearInterval(this.gitTimer);
+		this.sub.dispose();
+	}
+
+	private async readMachines(): Promise<void> {
+		try {
+			const r = await this.client.call<{ machines?: HcMachine[] }>('machine.list', {});
+			const away: Record<string, string> = {};
+			for (const m of r.machines ?? []) {
+				if (m.state && m.state !== 'connected' && m.state !== 'connecting') {
+					away[m.name] = m.why || m.state;
+				}
+			}
+			if (JSON.stringify(away) !== JSON.stringify(this.away)) {
+				this.away = away;
+				this.handlers.changed();
+			}
+		} catch {
+			// The subscription reports herdr-core being down.
+		}
+	}
+
+	/** Reads new folders at once and known ones every RECHECK_MS, AT_ONCE at a time. */
+	readDue(): void {
+		if (this.reading || !this.visible) {
+			return;
+		}
+		const now = Date.now();
+		const due = new Map<string, Row>();
+		for (const r of this.rows()) {
+			const key = folderKey(r.machine, r.folder);
+			if (r.folder && !due.has(key) && !(r.machine && this.away[r.machine])
+				&& (!this.git.has(key) || now - (this.checked.get(key) ?? 0) > RECHECK_MS)) {
+				due.set(key, r);
+			}
+		}
+		if (due.size === 0) {
+			return;
+		}
+		this.reading = true;
+		void (async () => {
+			try {
+				const list = [...due.entries()];
+				for (let i = 0; i < list.length; i += AT_ONCE) {
+					let changed = false;
+					await Promise.all(list.slice(i, i + AT_ONCE).map(async ([key, r]) => {
+						try {
+							const g = await readGit(this.exec, r.folder, r.machine);
+							if (JSON.stringify(g) !== JSON.stringify(this.git.get(key))) {
+								this.git.set(key, g);
+								changed = true;
+							}
+						} catch {
+							// Machine away or git missing: keep the last answer.
+						}
+						this.checked.set(key, Date.now());
+					}));
+					if (changed) {
+						this.handlers.changed();
+					}
+				}
+			} finally {
+				this.reading = false;
+			}
+		})();
+	}
+}

@@ -1,0 +1,323 @@
+/* devc web's sidebar cards on VS Code's theme: its status colors (style.css `--idle`, `--working`,
+   `--blocked`, `--done`, dark and light), the rest from the theme's own variables. */
+
+:root {
+	--idle: #9aa9bd;
+	--working: #6cc7e8;
+	--blocked: #e9b87e;
+	--done: #8bd6ae;
+	--changes: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d);
+	--ahead: var(--vscode-gitDecoration-addedResourceForeground, #81b88b);
+	--behind: var(--vscode-gitDecoration-untrackedResourceForeground, #73c991);
+	--muted: var(--vscode-descriptionForeground);
+	--card-bg: color-mix(in srgb, var(--vscode-sideBar-background) 75%, var(--vscode-list-inactiveSelectionBackground, #8882));
+	--card-border: var(--vscode-widget-border, var(--vscode-sideBarSectionHeader-border, #8884));
+	--hover: var(--vscode-list-hoverBackground);
+}
+
+body.vscode-light,
+body.vscode-high-contrast-light {
+	--idle: #5d6b7e;
+	--working: #087399;
+	--blocked: #9a5b00;
+	--done: #1f7a45;
+}
+
+body {
+	margin: 0;
+	padding: 0 8px 8px;
+	color: var(--vscode-foreground);
+	font-family: var(--vscode-font-family);
+	font-size: var(--vscode-font-size);
+	background: transparent;
+}
+
+.icon {
+	width: 14px;
+	height: 14px;
+	flex: none;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.3;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.header {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 0;
+	background: var(--vscode-sideBar-background);
+}
+
+.header .title {
+	flex: 1;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--muted);
+}
+
+.picker {
+	display: flex;
+	gap: 1px;
+	padding: 1px;
+	border: 1px solid var(--card-border);
+	border-radius: 5px;
+}
+
+.picker button,
+.icon-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 20px;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	color: var(--muted);
+	background: transparent;
+	cursor: pointer;
+}
+
+.picker button:hover,
+.icon-button:hover {
+	color: var(--vscode-foreground);
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.picker button[aria-checked='true'] {
+	color: var(--vscode-foreground);
+	background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground));
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 22px;
+	padding: 0 4px 0 6px;
+	border-radius: 3px;
+	cursor: pointer;
+	user-select: none;
+}
+
+.row:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.row > .label {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.row > .trail {
+	flex: none;
+	color: var(--muted);
+	font-size: 0.9em;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Hover-only buttons take no room until shown, so nothing on the row moves. */
+.row > .icon-button {
+	display: none;
+	width: 18px;
+	height: 18px;
+}
+
+.row:is(:hover, :focus-visible, :focus-within) > .icon-button {
+	display: inline-flex;
+}
+
+.row.term:is(:hover, :focus-visible, :focus-within) > .trail {
+	display: none;
+}
+
+/* A box: a machine, a repo with its worktrees, or this computer. */
+.box {
+	margin-bottom: 6px;
+}
+
+.box-head {
+	min-height: 24px;
+	font-weight: 600;
+	color: var(--muted);
+}
+
+.box-head:hover {
+	background: var(--hover);
+}
+
+.box-head .chevron {
+	width: 12px;
+	height: 12px;
+	transition: transform 0.1s;
+}
+
+.box-head[aria-expanded='true'] .chevron {
+	transform: rotate(90deg);
+}
+
+.box-head .away {
+	flex: none;
+	padding: 0 5px;
+	border-radius: 8px;
+	font-size: 0.85em;
+	font-weight: 400;
+	color: var(--blocked);
+	border: 1px solid currentColor;
+}
+
+.box-cards,
+.box.plain {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.box-cards {
+	padding-left: 6px;
+}
+
+/* A repo card. */
+.card {
+	padding: 2px;
+	border: 1px solid var(--card-border);
+	border-radius: 5px;
+	background: var(--card-bg);
+}
+
+.card:has(> .card-head:hover) {
+	background: var(--hover);
+}
+
+.card.other {
+	border-style: dashed;
+	background: transparent;
+}
+
+.card-head {
+	min-height: 28px;
+	font-weight: 600;
+}
+
+.card-head > .label {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+}
+
+.card-head .name {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.card-head .sub {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-weight: 400;
+	color: var(--muted);
+}
+
+.card-head.idle .name {
+	color: var(--muted);
+}
+
+.card .row.term:hover {
+	background: var(--hover);
+}
+
+.git-mark {
+	display: inline-flex;
+	flex: none;
+	gap: 5px;
+	font-weight: 400;
+	font-size: 0.92em;
+	font-variant-numeric: tabular-nums;
+}
+
+.git-mark .changes { color: var(--changes); }
+.git-mark .ahead { color: var(--ahead); }
+.git-mark .behind { color: var(--behind); }
+
+.badge {
+	flex: none;
+	min-width: 16px;
+	padding: 0 4px;
+	border-radius: 8px;
+	text-align: center;
+	font-size: 0.85em;
+	color: var(--vscode-sideBar-background, #000);
+}
+
+.badge.blocked { background: var(--blocked); }
+.badge.done { background: var(--done); }
+.badge.working { background: var(--working); }
+
+/* A row's mark: the agent's own, a dot for agents without one, a terminal glyph for shells. */
+.mark {
+	width: 14px;
+	height: 14px;
+	flex: none;
+}
+
+svg.agent { fill: currentColor; }
+.mark.blocked { color: var(--blocked); }
+.mark.done { color: var(--done); }
+.mark.working { color: var(--working); animation: pulse 1.6s ease-in-out infinite; }
+.mark.idle { color: var(--idle); }
+.mark.shell { color: var(--muted); }
+
+.dot.mark {
+	width: 8px;
+	height: 8px;
+	margin: 0 3px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+.state {
+	flex: none;
+	font-size: 0.85em;
+}
+
+.state.blocked { color: var(--blocked); }
+.state.done { color: var(--done); }
+.state.working { color: var(--working); }
+
+@keyframes pulse {
+	50% { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.mark.working { animation: none; }
+}
+
+.empty,
+.error {
+	padding: 10px 4px;
+	color: var(--muted);
+}
+
+.error {
+	margin-top: 6px;
+	padding: 6px 8px;
+	border-radius: 4px;
+	color: var(--vscode-errorForeground);
+	background: var(--vscode-inputValidation-errorBackground, transparent);
+	border: 1px solid var(--vscode-inputValidation-errorBorder, currentColor);
+}

@@ -1,0 +1,182 @@
+// The Repos webview view: draws what the Store holds (as devc web's sidebar would) and turns the
+// page's messages into herdr-core calls and VS Code terminals. The page never reaches hc.
+
+import * as vscode from 'vscode';
+import type { HcClient } from './hc';
+import { buildBoxes, type Card } from './model';
+import type { FromView, Grouping, ToView, ViewState } from './protocol';
+import type { Store } from './store';
+import type { AttachTerminals } from './terminals';
+
+const GROUP_KEY = 'devcSidebar.group';
+const FOLDED_KEY = 'devcSidebar.folded';
+const GROUPINGS: readonly Grouping[] = ['none', 'machine', 'repo'];
+
+export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposable {
+	private view: vscode.WebviewView | undefined;
+	private error: string | null = null;
+	private pending: ReturnType<typeof setTimeout> | undefined;
+	private readonly subs: vscode.Disposable[] = [];
+
+	constructor(
+		private readonly extensionUri: vscode.Uri,
+		private readonly memento: vscode.Memento,
+		private readonly store: Store,
+		private readonly client: HcClient,
+		private readonly terminals: AttachTerminals,
+	) {}
+
+	get group(): Grouping {
+		const g = this.memento.get<string>(GROUP_KEY);
+		return GROUPINGS.includes(g as Grouping) ? g as Grouping : 'machine';
+	}
+
+	async setGroup(group: Grouping): Promise<void> {
+		await this.memento.update(GROUP_KEY, group);
+		this.push();
+	}
+
+	setError(message: string | null): void {
+		this.error = message;
+		this.post({ type: 'error', message });
+	}
+
+	/** Coalesces bursts of events into one redraw. */
+	changed(): void {
+		if (this.pending === undefined) {
+			this.pending = setTimeout(() => {
+				this.pending = undefined;
+				this.push();
+			}, 100);
+		}
+	}
+
+	resolveWebviewView(view: vscode.WebviewView): void {
+		this.view = view;
+		const dist = vscode.Uri.joinPath(this.extensionUri, 'dist', 'webview');
+		view.webview.options = { enableScripts: true, localResourceRoots: [dist] };
+		view.webview.html = this.html(view.webview, dist);
+		this.subs.push(
+			view.webview.onDidReceiveMessage((m: FromView) => void this.receive(m)),
+			view.onDidChangeVisibility(() => this.store.setVisible(view.visible)),
+			view.onDidDispose(() => {
+				this.view = undefined;
+				this.store.setVisible(false);
+			}),
+		);
+		this.store.setVisible(view.visible);
+	}
+
+	dispose(): void {
+		clearTimeout(this.pending);
+		for (const s of this.subs) {
+			s.dispose();
+		}
+	}
+
+	private state(): ViewState {
+		return {
+			group: this.group,
+			folded: this.memento.get<string[]>(FOLDED_KEY) ?? [],
+			boxes: buildBoxes(this.store.cards(), this.group),
+			away: this.store.away,
+		};
+	}
+
+	private push(): void {
+		this.post({ type: 'state', state: this.state() });
+	}
+
+	private post(msg: ToView): void {
+		void this.view?.webview.postMessage(msg);
+	}
+
+	private card(key: string): Card | undefined {
+		return this.store.cards().find((c) => c.key === key);
+	}
+
+	private async receive(m: FromView): Promise<void> {
+		try {
+			switch (m.type) {
+				case 'ready':
+					this.push();
+					this.post({ type: 'error', message: this.error });
+					break;
+				case 'openRow': {
+					const row = this.store.rows().find((r) => r.address === m.address);
+					if (row) {
+						this.terminals.show(row.address, row.label, row.machine);
+					}
+					break;
+				}
+				case 'openCard': {
+					const row = this.card(m.key)?.rows[0];
+					if (row) {
+						this.terminals.show(row.address, row.label, row.machine);
+					}
+					break;
+				}
+				case 'endRow': {
+					const row = this.store.rows().find((r) => r.address === m.address);
+					if (!row) {
+						break;
+					}
+					const yes = await vscode.window.showWarningMessage(`End ${row.label}?`, { modal: true, detail: "Ends this terminal's program." }, 'End');
+					if (yes === 'End') {
+						await this.client.call('terminal.kill', { terminal: row.address });
+					}
+					break;
+				}
+				case 'newTerminal': {
+					const card = this.card(m.key);
+					if (!card) {
+						break;
+					}
+					const cwd = card.folder ?? card.rows[0]?.folder;
+					const r = await this.client.call<{ address: string }>('terminal.run', {
+						cwd, no_parent: true, ...(card.machine ? { on: card.machine } : {}),
+					});
+					// A machine's terminal comes back as `t3` from its core: address it through ours.
+					const address = card.machine && !r.address.includes('/') ? `${card.machine}/${r.address}` : r.address;
+					this.terminals.show(address, 'shell', card.machine);
+					break;
+				}
+				case 'setGroup':
+					await this.setGroup(m.group);
+					break;
+				case 'toggleBox': {
+					const folded = new Set(this.memento.get<string[]>(FOLDED_KEY) ?? []);
+					if (folded.has(m.key)) {
+						folded.delete(m.key);
+					} else {
+						folded.add(m.key);
+					}
+					await this.memento.update(FOLDED_KEY, [...folded]);
+					this.push();
+					break;
+				}
+			}
+		} catch (err) {
+			void vscode.window.showErrorMessage(`devc Sidebar: ${err instanceof Error ? err.message : String(err)}`);
+		}
+	}
+
+	private html(webview: vscode.Webview, dist: vscode.Uri): string {
+		const nonce = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+		const script = webview.asWebviewUri(vscode.Uri.joinPath(dist, 'sidebar.js'));
+		const style = webview.asWebviewUri(vscode.Uri.joinPath(dist, 'sidebar.css'));
+		return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="${style}">
+</head>
+<body>
+<div id="app"></div>
+<script nonce="${nonce}" src="${script}"></script>
+</body>
+</html>`;
+	}
+}
