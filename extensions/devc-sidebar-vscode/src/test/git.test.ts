@@ -1,5 +1,5 @@
 import * as assert from 'node:assert';
-import { parseStatus, readGit, repoName, type Exec } from '../git';
+import { normalizeRemote, parseRemotes, parseStatus, readGit, repoName, type Exec } from '../git';
 
 suite('git', () => {
 	test('repoName', () => {
@@ -23,11 +23,29 @@ suite('git', () => {
 			calls.push([argv, cwd, machine]);
 			return argv[1] === 'rev-parse'
 				? { code: 0, stdout: '/w/a/.git\n/w/a-wt\n', stderr: '' }
-				: { code: 0, stdout: '# branch.head feat\n', stderr: '' };
+				: argv[1] === 'config'
+					? { code: 0, stdout: 'remote.origin.url git@github.com:o/a.git\nremote.up.url https://github.com/up/a\n', stderr: '' }
+					: { code: 0, stdout: '# branch.head feat\n', stderr: '' };
 		};
 		const g = await readGit(exec, '/w/a-wt/src', 'm');
-		assert.deepStrictEqual(g, { repoKey: '["m","/w/a/.git"]', name: 'a', top: '/w/a-wt', linked: true, branch: 'feat', ahead: 0, behind: 0, changes: 0 });
-		assert.deepStrictEqual(calls.map((c) => c[2]), ['m', 'm']);
+		assert.deepStrictEqual(g, {
+			repoKey: '["m","/w/a/.git"]', name: 'a', top: '/w/a-wt', common: '/w/a/.git', linked: true, branch: 'feat', ahead: 0, behind: 0, changes: 0,
+			remotes: ['github.com/o/a', 'github.com/up/a'],
+		});
+		assert.deepStrictEqual(calls.map((c) => c[2]), ['m', 'm', 'm']);
+		const none: Exec = async (argv) => argv[1] === 'rev-parse'
+			? { code: 0, stdout: '/w/b/.git\n/w/b\n', stderr: '' }
+			: argv[1] === 'config' ? { code: 1, stdout: '', stderr: '' } : { code: 0, stdout: '', stderr: '' };
+		assert.deepStrictEqual((await readGit(none, '/w/b', null))?.remotes, []);
+	});
+
+	test('normalizeRemote: one form per repo whatever the transport', () => {
+		for (const u of ['git@github.com:o/r.git', 'https://github.com/o/r', 'https://user@GitHub.com/o/r.git/', 'ssh://git@github.com:22/o/r.git', 'git://github.com/o/r']) {
+			assert.strictEqual(normalizeRemote(u), 'github.com/o/r', u);
+		}
+		assert.strictEqual(normalizeRemote('file:///Users/me/r'), '/Users/me/r');
+		assert.strictEqual(normalizeRemote('/Users/me/r/.git'), '/Users/me/r');
+		assert.deepStrictEqual(parseRemotes('remote.a.url git@github.com:o/r\nremote.b.url https://github.com/o/r.git\n'), ['github.com/o/r']);
 	});
 
 	test('readGit: not a repo is null, other failures throw', async () => {

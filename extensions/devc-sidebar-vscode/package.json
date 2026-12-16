@@ -61,6 +61,16 @@
         "command": "devcSidebar.group.repo",
         "title": "Group Each Repo with Its Worktrees",
         "category": "devc Sidebar"
+      },
+      {
+        "command": "devcSidebar.scope.all",
+        "title": "Show Every Repo",
+        "category": "devc Sidebar"
+      },
+      {
+        "command": "devcSidebar.scope.workspace",
+        "title": "Show This Workspace's Repos",
+        "category": "devc Sidebar"
       }
     ],
     "menus": {

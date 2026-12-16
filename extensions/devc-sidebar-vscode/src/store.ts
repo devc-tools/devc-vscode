@@ -5,7 +5,7 @@
 
 import { decodeExec, type HcClient, type HcExecResult, type HcMachine, type HcOpen, HcSubscription, type HcTerminal } from './hc';
 import { readGit, type Exec } from './git';
-import { buildCards, folderKey, type Card, type GitInfo, type Row, toRow } from './model';
+import { buildCards, folderKey, relatedToWorkspace, type Card, type GitInfo, type Row, toRow } from './model';
 
 const RECHECK_MS = 20000;
 const AT_ONCE = 6;
@@ -21,6 +21,8 @@ export interface StoreHandlers {
 export class Store {
 	private readonly sub: HcSubscription;
 	private terminals: HcTerminal[] = [];
+	/** This window's workspace folders (paths on this computer). */
+	private workspace: string[] = [];
 	private readonly git = new Map<string, GitInfo | null>();
 	private readonly checked = new Map<string, number>();
 	private reading = false;
@@ -51,8 +53,25 @@ export class Store {
 		return this.terminals.map(toRow);
 	}
 
+	/** Every terminal's card, and an empty one for each workspace repo without a terminal. */
 	cards(): Card[] {
-		return buildCards(this.rows(), this.git);
+		return buildCards(this.rows(), this.git, this.workspace);
+	}
+
+	/** The cards related to this window's workspace folders. */
+	workspaceCards(): Card[] {
+		return relatedToWorkspace(this.cards(), this.workspace, this.git);
+	}
+
+	get workspaceFolders(): readonly string[] {
+		return this.workspace;
+	}
+
+	/** Workspace folders are read like terminal folders, on this computer. */
+	setWorkspaceFolders(paths: readonly string[]): void {
+		this.workspace = [...new Set(paths)];
+		this.handlers.changed();
+		this.readDue();
 	}
 
 	/** Polls only while the view shows. */
@@ -105,12 +124,13 @@ export class Store {
 			return;
 		}
 		const now = Date.now();
-		const due = new Map<string, Row>();
-		for (const r of this.rows()) {
+		const due = new Map<string, { folder: string; machine: string | null }>();
+		const folders = [...this.rows(), ...this.workspace.map((folder) => ({ folder, machine: null }))];
+		for (const r of folders) {
 			const key = folderKey(r.machine, r.folder);
 			if (r.folder && !due.has(key) && !(r.machine && this.away[r.machine])
 				&& (!this.git.has(key) || now - (this.checked.get(key) ?? 0) > RECHECK_MS)) {
-				due.set(key, r);
+				due.set(key, { folder: r.folder, machine: r.machine });
 			}
 		}
 		if (due.size === 0) {

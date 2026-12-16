@@ -1,6 +1,6 @@
 import * as assert from 'node:assert';
 import type { HcTerminal } from '../hc';
-import { buildBoxes, buildCards, folderKey, type GitInfo, machineOf, toRow } from '../model';
+import { buildBoxes, buildCards, folderKey, type GitInfo, machineOf, relatedToWorkspace, toRow } from '../model';
 
 function term(address: string, extra: Partial<HcTerminal> = {}): HcTerminal {
 	return {
@@ -11,8 +11,8 @@ function term(address: string, extra: Partial<HcTerminal> = {}): HcTerminal {
 
 function git(machine: string | null, top: string, extra: Partial<GitInfo> = {}): GitInfo {
 	return {
-		repoKey: JSON.stringify([machine, `${top}/.git`]), name: top.split('/').pop()!, top, linked: false,
-		branch: 'main', ahead: 0, behind: 0, changes: 0, ...extra,
+		repoKey: JSON.stringify([machine, `${top}/.git`]), name: top.split('/').pop()!, top, common: `${top}/.git`, linked: false,
+		branch: 'main', ahead: 0, behind: 0, changes: 0, remotes: [], ...extra,
 	};
 }
 
@@ -76,5 +76,42 @@ suite('model', () => {
 		assert.strictEqual(list.length, 1);
 		assert.strictEqual(list[0].cards.find((c) => c.name === 'b')?.sub, 'main · m');
 		assert.deepStrictEqual(list[0].cards[0].top, { status: 'done', count: 1 });
+	});
+
+	test('workspace: empty cards for its repos without terminals; related cards on any machine', () => {
+		const ws = ['/Users/me/app', '/Users/me/notes'];
+		const app = git(null, '/Users/me/app', { remotes: ['github.com/o/app'] });
+		const rows = [
+			term('t1', { cwd: '/Users/me/app.worktrees/fix' }),
+			term('sbx/t1', { cwd: '/home/u/app', status: { state: 'working' }, status_ms: 3 }),
+			term('sbx/t2', { cwd: '/home/u/other' }),
+			term('t2', { cwd: '/Users/me/notes/x' }),
+			term('t3', { cwd: '/tmp' }),
+			term('t4', { cwd: '/Users/me/elsewhere' }),
+			term('box/t1', { cwd: '/w/app' }),
+		].map(toRow);
+		const g = new Map<string, GitInfo | null>([
+			[folderKey(null, '/Users/me/app'), app],
+			[folderKey(null, '/Users/me/notes'), null],
+			[folderKey(null, '/Users/me/app.worktrees/fix'), { ...git(null, '/Users/me/app.worktrees/fix'), repoKey: app.repoKey, common: app.common, linked: true }],
+			[folderKey('sbx', '/home/u/app'), git('sbx', '/home/u/app', { remotes: ['github.com/o/app'] })],
+			[folderKey('sbx', '/home/u/other'), git('sbx', '/home/u/other', { remotes: ['github.com/o/other'] })],
+			[folderKey(null, '/Users/me/notes/x'), null],
+			[folderKey(null, '/tmp'), null],
+			[folderKey(null, '/Users/me/elsewhere'), git(null, '/Users/me/elsewhere')],
+			[folderKey('box', '/w/app'), git('box', '/w/app', { remotes: ['/Users/me/app'] })],
+		]);
+		const cards = buildCards(rows, g, ws);
+		const empty = cards.find((c) => c.key === JSON.stringify([null, '/Users/me/app']));
+		assert.deepStrictEqual(empty?.rows, []);
+		assert.strictEqual(empty?.rank, 5);
+		assert.strictEqual(buildCards(rows, g).find((c) => c === empty), undefined);
+
+		const related = relatedToWorkspace(cards, ws, g);
+		assert.deepStrictEqual(related.map((c) => [c.machine, c.name]), [
+			['sbx', 'app'], ['box', 'app'], [null, 'fix'], [null, 'Other terminals'], [null, 'app'],
+		]);
+		const other = related.find((c) => !c.git);
+		assert.deepStrictEqual(other?.rows.map((r) => r.address), ['t2']);
 	});
 });

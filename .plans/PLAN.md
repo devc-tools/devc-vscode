@@ -50,6 +50,8 @@
 
 - [devc Sidebar](devc-sidebar-extension.md) — a new `devc-sidebar-vscode` extension: devc web's repo cards in a webview sidebar over herdr-core (`hc connect`), every terminal of every machine as cards per repo checkout, git read on the machine, grouping, attach in VS Code terminals; later phases add files (language features), git sections and triage.
 
+- [devc Sidebar Workspace Scope](devc-sidebar-workspace-scope.md) — a This workspace toggle in the Repos view: only cards related to this window's workspace folders (same repo by path, worktree or remote URL, on any machine); workspace repos without terminals get an empty card.
+
 ### Completed
 
 - [herdr Commit Changes](archived/herdr-commit-changes.md) — Active Pane's baseline section replaced by Uncommitted plus expandable Commits (vs the default branch, else recent), with a toggle to show only files this pane's agent changed while working. ✅ Done (manual checks pending; snapshots run without the repo as an alternate so git cannot freshen its objects)
@@ -101,3 +103,4 @@
 | 31 | [herdr-window-title.md](herdr-window-title.md) | `herdr.windowTitle`: window title from the active tab's repo — space tab's active pane or the file's nearest repo (depends on phase 26) | implemented, manual checks pending |
 | 32 | [remote-files-extension.md](remote-files-extension.md) | New remote-files-vscode extension: dev container and SSH file browsing, file ops, Add SSH Host…, Terminal Here | implemented, manual checks pending |
 | 33 | [herdr-sessions-tree.md](herdr-sessions-tree.md) | Sessions view: Running / Stopped roots, sessions with env in description, spaces / tabs / panes under running ones (depends on phase 30) | implemented, manual checks pending |
+| 34 | [devc-sidebar-workspace-scope.md](devc-sidebar-workspace-scope.md) | devc Sidebar: This workspace toggle, workspace repos as empty cards | implemented, manual checks pending |

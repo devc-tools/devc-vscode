@@ -4,12 +4,13 @@
 import * as vscode from 'vscode';
 import type { HcClient } from './hc';
 import { buildBoxes, type Card } from './model';
-import type { FromView, Grouping, ToView, ViewState } from './protocol';
+import type { FromView, Grouping, Scope, ToView, ViewState } from './protocol';
 import type { Store } from './store';
 import type { AttachTerminals } from './terminals';
 
 const GROUP_KEY = 'devcSidebar.group';
 const FOLDED_KEY = 'devcSidebar.folded';
+const SCOPE_KEY = 'devcSidebar.scope';
 const GROUPINGS: readonly Grouping[] = ['none', 'machine', 'repo'];
 
 export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposable {
@@ -21,6 +22,8 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 	constructor(
 		private readonly extensionUri: vscode.Uri,
 		private readonly memento: vscode.Memento,
+		/** This window's: the scope is kept per workspace. */
+		private readonly windowMemento: vscode.Memento,
 		private readonly store: Store,
 		private readonly client: HcClient,
 		private readonly terminals: AttachTerminals,
@@ -33,6 +36,15 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 	async setGroup(group: Grouping): Promise<void> {
 		await this.memento.update(GROUP_KEY, group);
+		this.push();
+	}
+
+	get scope(): Scope {
+		return this.windowMemento.get<string>(SCOPE_KEY) === 'workspace' ? 'workspace' : 'all';
+	}
+
+	async setScope(scope: Scope): Promise<void> {
+		await this.windowMemento.update(SCOPE_KEY, scope);
 		this.push();
 	}
 
@@ -75,10 +87,13 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 	}
 
 	private state(): ViewState {
+		const scope = this.scope;
 		return {
 			group: this.group,
+			scope,
+			hasWorkspace: this.store.workspaceFolders.length > 0,
 			folded: this.memento.get<string[]>(FOLDED_KEY) ?? [],
-			boxes: buildBoxes(this.store.cards(), this.group),
+			boxes: buildBoxes(scope === 'workspace' ? this.store.workspaceCards() : this.store.cards(), this.group),
 			away: this.store.away,
 		};
 	}
@@ -110,9 +125,13 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 					break;
 				}
 				case 'openCard': {
-					const row = this.card(m.key)?.rows[0];
+					const card = this.card(m.key);
+					const row = card?.rows[0];
 					if (row) {
 						this.terminals.show(row.address, row.label, row.machine);
+					} else if (card) {
+						// A workspace repo with no terminal yet.
+						await this.newTerminal(card);
 					}
 					break;
 				}
@@ -129,20 +148,16 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 				}
 				case 'newTerminal': {
 					const card = this.card(m.key);
-					if (!card) {
-						break;
+					if (card) {
+						await this.newTerminal(card);
 					}
-					const cwd = card.folder ?? card.rows[0]?.folder;
-					const r = await this.client.call<{ address: string }>('terminal.run', {
-						cwd, no_parent: true, ...(card.machine ? { on: card.machine } : {}),
-					});
-					// A machine's terminal comes back as `t3` from its core: address it through ours.
-					const address = card.machine && !r.address.includes('/') ? `${card.machine}/${r.address}` : r.address;
-					this.terminals.show(address, 'shell', card.machine);
 					break;
 				}
 				case 'setGroup':
 					await this.setGroup(m.group);
+					break;
+				case 'setScope':
+					await this.setScope(m.scope);
 					break;
 				case 'toggleBox': {
 					const folded = new Set(this.memento.get<string[]>(FOLDED_KEY) ?? []);
@@ -159,6 +174,17 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 		} catch (err) {
 			void vscode.window.showErrorMessage(`devc Sidebar: ${err instanceof Error ? err.message : String(err)}`);
 		}
+	}
+
+	/** A shell in the card's folder, on its machine, attached here. */
+	private async newTerminal(card: Card): Promise<void> {
+		const cwd = card.folder ?? card.rows[0]?.folder;
+		const r = await this.client.call<{ address: string }>('terminal.run', {
+			cwd, no_parent: true, ...(card.machine ? { on: card.machine } : {}),
+		});
+		// A machine's terminal comes back as `t3` from its core: address it through ours.
+		const address = card.machine && !r.address.includes('/') ? `${card.machine}/${r.address}` : r.address;
+		this.terminals.show(address, 'shell', card.machine);
 	}
 
 	private html(webview: vscode.Webview, dist: vscode.Uri): string {

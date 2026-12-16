@@ -2,6 +2,7 @@
 // `cardRank`) and as the Herdr app's devc-sidebar mod builds them from herdr-core data alone
 // (herdr-app/mods/devc-sidebar/main.js at 8e804b9; maintained separately). Pure, no `vscode` import.
 
+import { normalizeRemote } from './git';
 import type { HcTerminal } from './hc';
 import type { AgentState, BoxView, CardView, Grouping, RowView } from './protocol';
 
@@ -14,11 +15,15 @@ export interface GitInfo {
 	/** The repo's name, from its common git dir. */
 	name: string;
 	top: string;
+	/** The absolute common git dir. */
+	common: string;
 	linked: boolean;
 	branch: string | null;
 	ahead: number;
 	behind: number;
 	changes: number;
+	/** Remote URLs, normalized (`github.com/o/r`), sorted. */
+	remotes: string[];
 }
 
 export interface Row {
@@ -91,7 +96,7 @@ export function compareRows(a: Row, b: Row): number {
 
 /** devc web's `cardRank` without tiles: its most urgent agent, else 4 with work to commit or push, else 5. */
 export function cardRank(rows: readonly Row[], git: GitInfo | null): number {
-	const top = Math.min(...rows.map(weight));
+	const top = Math.min(STATUS_ORDER.length, ...rows.map(weight));
 	if (top < STATUS_ORDER.length) {
 		return top;
 	}
@@ -108,19 +113,28 @@ export const byUrgency = (a: Card, b: Card): number =>
 
 /**
  * A card per `[machine, git top]`; rows whose folder is not in a repo (or not read yet) share an
- * Other terminals card per machine. `git` holds answers by {@link folderKey}.
+ * Other terminals card per machine. `git` holds answers by {@link folderKey}. Each of `workspace`
+ * (this computer's folders) in a repo with no terminal gets an empty card.
  */
-export function buildCards(rows: readonly Row[], git: ReadonlyMap<string, GitInfo | null>): Card[] {
+export function buildCards(rows: readonly Row[], git: ReadonlyMap<string, GitInfo | null>, workspace: readonly string[] = []): Card[] {
 	const byKey = new Map<string, Card>();
-	for (const r of rows) {
-		const g = git.get(folderKey(r.machine, r.folder)) ?? null;
-		const key = JSON.stringify([r.machine, g ? g.top : null]);
+	const cardFor = (machine: string | null, g: GitInfo | null): Card => {
+		const key = JSON.stringify([machine, g ? g.top : null]);
 		let card = byKey.get(key);
 		if (!card) {
-			card = { key, machine: r.machine, name: g ? basename(g.top) : 'Other terminals', folder: g ? g.top : null, git: g, rows: [], rank: 0, changed: 0 };
+			card = { key, machine, name: g ? basename(g.top) : 'Other terminals', folder: g ? g.top : null, git: g, rows: [], rank: 0, changed: 0 };
 			byKey.set(key, card);
 		}
-		card.rows.push(r);
+		return card;
+	};
+	for (const r of rows) {
+		cardFor(r.machine, git.get(folderKey(r.machine, r.folder)) ?? null).rows.push(r);
+	}
+	for (const folder of workspace) {
+		const g = git.get(folderKey(null, folder));
+		if (g) {
+			cardFor(null, g);
+		}
 	}
 	const cards = [...byKey.values()];
 	for (const c of cards) {
@@ -129,6 +143,44 @@ export function buildCards(rows: readonly Row[], git: ReadonlyMap<string, GitInf
 		c.changed = changedAt(c.rows);
 	}
 	return cards.sort(byUrgency);
+}
+
+const isWithin = (path: string, dir: string): boolean => {
+	const d = dir.replace(/\/+$/, '');
+	return path === d || path.startsWith(`${d}/`) || (d === '' && path.startsWith('/'));
+};
+
+/**
+ * The cards related to the workspace folders (`folders`, paths on this computer; `git` their
+ * answers by {@link folderKey}): on this computer, a card in, around or under a folder, or a
+ * worktree of a folder's repo; on any machine, a checkout sharing a remote URL with a folder's
+ * repo, or whose remote is a folder's repo by path. Other terminals cards keep only this
+ * computer's rows inside a folder.
+ */
+export function relatedToWorkspace(cards: readonly Card[], folders: readonly string[], git: ReadonlyMap<string, GitInfo | null>): Card[] {
+	const repos = folders.map((f) => git.get(folderKey(null, f))).filter((g): g is GitInfo => !!g);
+	const repoKeys = new Set(repos.map((g) => g.repoKey));
+	const remotes = new Set(repos.flatMap((g) => g.remotes));
+	const paths = new Set(repos.flatMap((g) => [normalizeRemote(g.top), normalizeRemote(g.common)]));
+	const inFolders = (path: string) => folders.some((f) => isWithin(path, f));
+	const out: Card[] = [];
+	for (const c of cards) {
+		if (!c.git) {
+			const rows = c.machine === null ? c.rows.filter((r) => inFolders(r.folder)) : [];
+			if (rows.length) {
+				out.push(rows.length === c.rows.length ? c : { ...c, rows, rank: cardRank(rows, null), changed: changedAt(rows) });
+			}
+			continue;
+		}
+		const g = c.git;
+		const related = (c.machine === null && folders.some((f) => isWithin(g.top, f) || isWithin(f, g.top)))
+			|| repoKeys.has(g.repoKey)
+			|| g.remotes.some((u) => remotes.has(u) || paths.has(u));
+		if (related) {
+			out.push(c);
+		}
+	}
+	return out.sort(byUrgency);
 }
 
 export function topStatus(rows: readonly Row[]): { status: AgentState; count: number } | null {

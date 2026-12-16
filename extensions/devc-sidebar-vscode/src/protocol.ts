@@ -2,6 +2,8 @@
 
 export type AgentState = 'blocked' | 'done' | 'working' | 'idle';
 export type Grouping = 'none' | 'machine' | 'repo';
+/** `all`: every terminal's card; `workspace`: only those related to this window's workspace folders. */
+export type Scope = 'all' | 'workspace';
 
 export interface RowView {
 	address: string;
@@ -34,6 +36,9 @@ export interface BoxView {
 
 export interface ViewState {
 	group: Grouping;
+	scope: Scope;
+	/** whether the window has a folder on this computer open */
+	hasWorkspace: boolean;
 	/** box keys folded */
 	folded: string[];
 	boxes: BoxView[];
@@ -52,4 +57,5 @@ export type FromView =
 	| { type: 'endRow'; address: string }
 	| { type: 'newTerminal'; key: string }
 	| { type: 'setGroup'; group: Grouping }
+	| { type: 'setScope'; scope: Scope }
 	| { type: 'toggleBox'; key: string };

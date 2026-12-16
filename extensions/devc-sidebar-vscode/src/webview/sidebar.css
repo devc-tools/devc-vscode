@@ -71,6 +71,7 @@ body {
 	border-radius: 5px;
 }
 
+.scope,
 .picker button,
 .icon-button {
 	display: inline-flex;
@@ -86,12 +87,14 @@ body {
 	cursor: pointer;
 }
 
+.scope:hover,
 .picker button:hover,
 .icon-button:hover {
 	color: var(--vscode-foreground);
 	background: var(--vscode-toolbar-hoverBackground);
 }
 
+.scope[aria-pressed='true'],
 .picker button[aria-checked='true'] {
 	color: var(--vscode-foreground);
 	background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground));
@@ -320,4 +323,8 @@ svg.agent { fill: currentColor; }
 	color: var(--vscode-errorForeground);
 	background: var(--vscode-inputValidation-errorBackground, transparent);
 	border: 1px solid var(--vscode-inputValidation-errorBorder, currentColor);
+}
+
+.card.empty-card .card-head .name {
+	font-style: italic;
 }

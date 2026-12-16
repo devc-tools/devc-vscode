@@ -4,7 +4,7 @@
 // a row opens its terminal. Hovered, a card offers + (new terminal there), a row × (end it).
 
 import { agentMarkPaths, markForApp } from '../agentMarks';
-import type { BoxView, CardView, FromView, Grouping, RowView, ToView, ViewState } from '../protocol';
+import type { BoxView, CardView, FromView, Grouping, RowView, Scope, ToView, ViewState } from '../protocol';
 
 declare function acquireVsCodeApi(): { postMessage(msg: FromView): void };
 const vscode = acquireVsCodeApi();
@@ -23,6 +23,7 @@ const ICONS: Record<string, string[]> = {
 	plus: ['M8 3.5v9M3.5 8h9'],
 	close: ['M4.5 4.5l7 7M11.5 4.5l-7 7'],
 	chevron: ['M6 4l4 4-4 4'],
+	folder: ['M2.5 4.5a1 1 0 0 1 1-1h3l1.5 1.5h4.5a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z'],
 };
 
 const GROUPINGS: { id: Grouping; icon: string; tip: string }[] = [
@@ -145,7 +146,9 @@ function rowEl(r: RowView): HTMLElement {
 
 function cardEl(c: CardView): HTMLElement {
 	const idle = !c.top || c.top.status === 'idle';
-	const head = h('div', { class: `row card-head${idle ? ' idle' : ''}`, role: 'button', tabindex: '0', title: c.folder ?? 'Terminals outside any repo' },
+	const empty = c.rows.length === 0;
+	const tip = empty ? `${c.folder}\nNo terminals: click for a new one` : c.folder ?? 'Terminals outside any repo';
+	const head = h('div', { class: `row card-head${idle ? ' idle' : ''}`, role: 'button', tabindex: '0', title: tip },
 		h('span', { class: 'label' },
 			h('span', { class: 'name' }, c.name),
 			c.sub ? h('span', { class: 'sub' }, c.sub) : null),
@@ -160,7 +163,7 @@ function cardEl(c: CardView): HTMLElement {
 			open();
 		}
 	});
-	const card = h('section', { class: `card${c.folder ? '' : ' other'}` }, head);
+	const card = h('section', { class: `card${c.folder ? '' : ' other'}${empty ? ' empty-card' : ''}` }, head);
 	for (const r of c.rows) {
 		card.append(rowEl(r));
 	}
@@ -189,14 +192,18 @@ function boxEl(b: BoxView, folded: boolean, away: string | undefined): HTMLEleme
 	return h('div', { class: `box${folded ? ' folded' : ''}` }, head, folded ? null : h('div', { class: 'box-cards' }, ...b.cards.map(cardEl)));
 }
 
-function header(group: Grouping): HTMLElement {
+function header(group: Grouping, scope: Scope): HTMLElement {
+	const workspace = scope === 'workspace';
+	const tip = workspace ? "Showing this workspace's repos: show every repo" : "Show only this workspace's repos";
+	const toggle = h('button', { type: 'button', class: 'scope', 'aria-pressed': String(workspace), title: tip, 'aria-label': tip }, icon('folder'));
+	toggle.addEventListener('click', () => send({ type: 'setScope', scope: workspace ? 'all' : 'workspace' }));
 	const picker = h('div', { class: 'picker', role: 'radiogroup', 'aria-label': 'Group repos' });
 	for (const g of GROUPINGS) {
 		const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(g.id === group), title: g.tip, 'aria-label': g.tip }, icon(g.icon));
 		b.addEventListener('click', () => send({ type: 'setGroup', group: g.id }));
 		picker.append(b);
 	}
-	return h('header', { class: 'header' }, h('span', { class: 'title' }, 'In use'), picker);
+	return h('header', { class: 'header' }, h('span', { class: 'title' }, workspace ? 'This workspace' : 'In use'), toggle, picker);
 }
 
 const app = document.getElementById('app')!;
@@ -215,10 +222,13 @@ function render(): void {
 		app.append(h('div', { class: 'empty' }, 'Connecting to herdr-core…'));
 		return;
 	}
-	app.append(header(state.group));
+	app.append(header(state.group, state.scope));
 	const boxes = state.boxes.filter((b) => b.cards.length);
 	if (boxes.length === 0) {
-		app.append(h('div', { class: 'empty' }, 'No terminals. Start one with hc, or from the Herdr app.'));
+		const text = state.scope === 'all'
+			? 'No terminals. Start one with hc, or from the Herdr app.'
+			: state.hasWorkspace ? "No repos or terminals in this workspace's folders." : 'No folder open in this window.';
+		app.append(h('div', { class: 'empty' }, text));
 	}
 	const folded = new Set(state.folded);
 	for (const b of boxes) {
