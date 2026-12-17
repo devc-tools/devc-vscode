@@ -1,5 +1,5 @@
 import * as assert from 'node:assert';
-import { normalizeRemote, parseRemotes, parseStatus, readGit, repoName, type Exec } from '../git';
+import { branchProblem, normalizeRemote, parseRemotes, parseStatus, readGit, repoName, worktreePath, type Exec } from '../git';
 
 suite('git', () => {
 	test('repoName', () => {
@@ -53,5 +53,19 @@ suite('git', () => {
 		assert.strictEqual(await readGit(notRepo, '/tmp', null), null);
 		const broken: Exec = async () => ({ code: 127, stdout: '', stderr: 'git: not found' });
 		await assert.rejects(readGit(broken, '/tmp', null), /git: not found/);
+	});
+
+	test('branchProblem: plain names pass; spaces, leading dash, .. and git specials fail', () => {
+		for (const ok of ['feature', 'DH-123_fix-it', 'feat/x', 'a.b']) {
+			assert.strictEqual(branchProblem(ok), undefined, ok);
+		}
+		for (const bad of ['', '  ', 'a b', '-x', 'a..b', 'a~1', 'a^', 'a:b', 'a?', 'a*', 'a[', 'a\\b', 'a@{b', 'a/', '/a', 'a//b', 'x.lock']) {
+			assert.ok(branchProblem(bad), bad);
+		}
+	});
+
+	test('worktreePath: beside the checkout in <name>.worktrees, slashes as -', () => {
+		assert.strictEqual(worktreePath('/w/app', 'feat/x'), '/w/app.worktrees/feat-x');
+		assert.strictEqual(worktreePath('/w/app/', 'fix'), '/w/app.worktrees/fix');
 	});
 });

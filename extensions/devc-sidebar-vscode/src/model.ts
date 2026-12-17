@@ -55,6 +55,13 @@ export function machineOf(address: string): string | null {
 
 export const basename = (path: string): string => path.replace(/\/+$/, '').split('/').pop() || '/';
 
+/** `/a/b` → `/a`; `/a` → `/`; `/` → null. */
+export function parentOf(path: string): string | null {
+	const p = path.replace(/\/+$/, '');
+	const slash = p.lastIndexOf('/');
+	return slash < 0 || p === '' ? null : slash === 0 ? '/' : p.slice(0, slash);
+}
+
 /** The key a folder's git answer is kept under. */
 export const folderKey = (machine: string | null, folder: string): string => JSON.stringify([machine, folder]);
 
@@ -112,23 +119,25 @@ export const byUrgency = (a: Card, b: Card): number =>
 	(a.rank - b.rank) || (b.changed - a.changed) || a.key.localeCompare(b.key);
 
 /**
- * A card per `[machine, git top]`; rows whose folder is not in a repo (or not read yet) share an
- * Other terminals card per machine. `git` holds answers by {@link folderKey}. Each of `workspace`
- * (this computer's folders) in a repo with no terminal gets an empty card.
+ * A card per `[machine, git top]`; a row whose folder is not in a repo (or not read yet) gets a
+ * folder card per `[machine, folder]` (a terminal with no folder at all: Other terminals). `git`
+ * holds answers by {@link folderKey}. Each of `workspace` (this computer's folders) in a repo with
+ * no terminal gets an empty card.
  */
 export function buildCards(rows: readonly Row[], git: ReadonlyMap<string, GitInfo | null>, workspace: readonly string[] = []): Card[] {
 	const byKey = new Map<string, Card>();
-	const cardFor = (machine: string | null, g: GitInfo | null): Card => {
-		const key = JSON.stringify([machine, g ? g.top : null]);
+	const cardFor = (machine: string | null, g: GitInfo | null, folder = ''): Card => {
+		const top = g ? g.top : folder || null;
+		const key = JSON.stringify([machine, top]);
 		let card = byKey.get(key);
 		if (!card) {
-			card = { key, machine, name: g ? basename(g.top) : 'Other terminals', folder: g ? g.top : null, git: g, rows: [], rank: 0, changed: 0 };
+			card = { key, machine, name: top ? basename(top) : 'Other terminals', folder: top, git: g, rows: [], rank: 0, changed: 0 };
 			byKey.set(key, card);
 		}
 		return card;
 	};
 	for (const r of rows) {
-		cardFor(r.machine, git.get(folderKey(r.machine, r.folder)) ?? null).rows.push(r);
+		cardFor(r.machine, git.get(folderKey(r.machine, r.folder)) ?? null, r.folder).rows.push(r);
 	}
 	for (const folder of workspace) {
 		const g = git.get(folderKey(null, folder));
@@ -150,14 +159,89 @@ const isWithin = (path: string, dir: string): boolean => {
 	return path === d || path.startsWith(`${d}/`) || (d === '' && path.startsWith('/'));
 };
 
+/** A devc-sbx sandbox as `devc-sbx ls --json` lists it: its name and home (absolute real paths). */
+export interface Sandbox {
+	name: string;
+	home: string;
+	/** The home's `mount/`. */
+	folder: string;
+	/** `host`: `mount/` is the workspace, at /workspaces; `volume`: `mount/` is at /host. */
+	mode: 'host' | 'volume' | null;
+}
+
+/** `devc-sbx ls --json`'s sandboxes (version 1); anything else, or an older record, is left out. */
+export function parseSandboxes(text: string): Sandbox[] {
+	let doc: unknown;
+	try {
+		doc = JSON.parse(text);
+	} catch {
+		return [];
+	}
+	const d = doc as { version?: unknown; sandboxes?: unknown } | null;
+	if (!d || d.version !== 1 || !Array.isArray(d.sandboxes)) {
+		return [];
+	}
+	return d.sandboxes.flatMap((s: unknown) => {
+		const r = s as Record<string, unknown> | null;
+		return r && typeof r.name === 'string' && r.name && typeof r.home === 'string' && r.home.startsWith('/')
+			&& typeof r.folder === 'string' && r.folder.startsWith('/')
+			? [{ name: r.name, home: r.home, folder: r.folder, mode: r.mode === 'host' || r.mode === 'volume' ? r.mode : null }]
+			: [];
+	});
+}
+
+/** A sandbox's herdr-core machine, as devc-sbx adds it. */
+export const sandboxMachine = (name: string): string => `devc-sbx-${name}`;
+
+/** Where a sandbox mounts its home's `mount/`: the workspace (`--host`) or /host (`--volume`). */
+export const SANDBOX_MOUNT = { host: '/workspaces', volume: '/host' } as const;
+
+/**
+ * The path on this computer that `path` on `machine` is: itself on this computer (null); on a
+ * sandbox, under the folder it mounts from here, else null. Assumes devc-sbx's default targets: a
+ * sandbox with its own `workspace.target` maps wrongly, so the caller checks the path exists.
+ */
+export function localPathOf(machine: string | null, path: string, sandboxes: readonly Sandbox[]): string | null {
+	if (machine === null) {
+		return path;
+	}
+	const s = sandboxes.find((x) => sandboxMachine(x.name) === machine);
+	if (!s?.mode) {
+		return null;
+	}
+	const mount = SANDBOX_MOUNT[s.mode];
+	if (!isWithin(path, mount)) {
+		return null;
+	}
+	return s.folder.replace(/\/+$/, '') + path.replace(/\/+$/, '').slice(mount.length);
+}
+
+/**
+ * The machines of the sandboxes a workspace folder belongs to: a folder that is a sandbox's home,
+ * inside it (its `mount/` included) or holds it. A folder below `mount/` (one repo) does not take
+ * the whole sandbox; its checkouts there match by remote.
+ */
+export function workspaceSandboxMachines(folders: readonly string[], sandboxes: readonly Sandbox[]): Set<string> {
+	const out = new Set<string>();
+	for (const s of sandboxes) {
+		const mount = s.folder.replace(/\/+$/, '');
+		if (folders.some((f) => isWithin(s.home, f) || (isWithin(f, s.home) && !(isWithin(f, mount) && f.replace(/\/+$/, '') !== mount)))) {
+			out.add(sandboxMachine(s.name));
+		}
+	}
+	return out;
+}
+
 /**
  * The cards related to the workspace folders (`folders`, paths on this computer; `git` their
  * answers by {@link folderKey}): on this computer, a card in, around or under a folder, or a
  * worktree of a folder's repo; on any machine, a checkout sharing a remote URL with a folder's
- * repo, or whose remote is a folder's repo by path. Other terminals cards keep only this
- * computer's rows inside a folder.
+ * repo, or whose remote is a folder's repo by path; every card on one of `machines` (the
+ * workspace's sandboxes, {@link workspaceSandboxMachines}). A card outside any repo (a folder
+ * card, or Other terminals) keeps only this computer's rows inside a folder, or all of a workspace
+ * sandbox's.
  */
-export function relatedToWorkspace(cards: readonly Card[], folders: readonly string[], git: ReadonlyMap<string, GitInfo | null>): Card[] {
+export function relatedToWorkspace(cards: readonly Card[], folders: readonly string[], git: ReadonlyMap<string, GitInfo | null>, machines: ReadonlySet<string> = new Set()): Card[] {
 	const repos = folders.map((f) => git.get(folderKey(null, f))).filter((g): g is GitInfo => !!g);
 	const repoKeys = new Set(repos.map((g) => g.repoKey));
 	const remotes = new Set(repos.flatMap((g) => g.remotes));
@@ -165,6 +249,10 @@ export function relatedToWorkspace(cards: readonly Card[], folders: readonly str
 	const inFolders = (path: string) => folders.some((f) => isWithin(path, f));
 	const out: Card[] = [];
 	for (const c of cards) {
+		if (c.machine !== null && machines.has(c.machine)) {
+			out.push(c);
+			continue;
+		}
 		if (!c.git) {
 			const rows = c.machine === null ? c.rows.filter((r) => inFolders(r.folder)) : [];
 			if (rows.length) {
@@ -195,7 +283,10 @@ export function topStatus(rows: readonly Row[]): { status: AgentState; count: nu
 
 function cardView(c: Card, showMachine: boolean): CardView {
 	const g = c.git;
-	const sub = [g && g.name !== c.name ? g.name : null, g?.branch, showMachine && c.machine ? c.machine : null]
+	// A folder card says where its folder is.
+	const parent = !g && c.folder ? parentOf(c.folder) : null;
+	const where = parent === '/' ? null : parent;
+	const sub = [g && g.name !== c.name ? g.name : null, g?.branch, where, showMachine && c.machine ? c.machine : null]
 		.filter(Boolean).join(' · ');
 	return {
 		key: c.key,
@@ -203,7 +294,7 @@ function cardView(c: Card, showMachine: boolean): CardView {
 		name: c.name,
 		sub,
 		folder: c.folder,
-		git: g ? { branch: g.branch, ahead: g.ahead, behind: g.behind, changes: g.changes } : null,
+		git: g ? { branch: g.branch, ahead: g.ahead, behind: g.behind, changes: g.changes, primary: !g.linked } : null,
 		top: topStatus(c.rows),
 		rows: c.rows.map((r): RowView => ({ address: r.address, label: r.label, agent: r.agent, program: r.program })),
 	};
@@ -211,7 +302,7 @@ function cardView(c: Card, showMachine: boolean): CardView {
 
 /**
  * Boxes for a grouping, each in the order of its most urgent card: `none` one box; `machine` a box
- * per machine with this computer last; `repo` a box per repo (worktrees together), Other terminals
+ * per machine with this computer last; `repo` a box per repo (worktrees together), folder cards
  * boxed per machine.
  */
 export function buildBoxes(cards: readonly Card[], group: Grouping): BoxView[] {
@@ -225,7 +316,7 @@ export function buildBoxes(cards: readonly Card[], group: Grouping): BoxView[] {
 			? (c.machine ? { key: `m:${c.machine}`, name: c.machine, kind: 'machine' as const } : { key: 'm:', name: 'This computer', kind: 'host' as const })
 			: c.git
 				? { key: `r:${c.git.repoKey}`, name: c.git.name, kind: 'repo' as const }
-				: { key: `o:${c.machine ?? ''}`, name: c.machine ? `Other terminals · ${c.machine}` : 'Other terminals', kind: 'other' as const };
+				: { key: `o:${c.machine ?? ''}`, name: c.machine ? `Folders · ${c.machine}` : 'Folders', kind: 'other' as const };
 		if (!boxes.has(box.key)) {
 			boxes.set(box.key, { ...box, cards: [] });
 		}

@@ -23,13 +23,54 @@ body.vscode-high-contrast-light {
 	--done: #1f7a45;
 }
 
+html,
 body {
+	height: 100%;
+}
+
+body {
+	box-sizing: border-box;
+	overflow: hidden;
 	margin: 0;
 	padding: 0 8px 8px;
 	color: var(--vscode-foreground);
 	font-family: var(--vscode-font-family);
 	font-size: var(--vscode-font-size);
 	background: transparent;
+}
+
+/* The header, then the main pane (fills and scrolls), then This computer at the bottom: only as
+   tall as it needs, at most half the view, scrolling past that. */
+#app {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+}
+
+.header,
+.error,
+.empty {
+	flex: none;
+}
+
+.pane {
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.pane.main {
+	flex: 1 1 auto;
+}
+
+.pane.bottom {
+	flex: 0 0 auto;
+	max-height: 50%;
+	padding-top: 6px;
+	border-top: 1px solid var(--card-border);
+}
+
+.pane.bottom > .box:last-child {
+	margin-bottom: 0;
 }
 
 .icon {
@@ -56,6 +97,10 @@ body {
 
 .header .title {
 	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
 	font-size: 11px;
 	font-weight: 600;
 	letter-spacing: 0.04em;
@@ -204,6 +249,10 @@ body {
 	background: var(--hover);
 }
 
+.card.active {
+	border-color: var(--vscode-focusBorder);
+}
+
 .card.other {
 	border-style: dashed;
 	background: transparent;
@@ -327,4 +376,21 @@ svg.agent { fill: currentColor; }
 
 .card.empty-card .card-head .name {
 	font-style: italic;
+}
+
+/* Our tooltip (a native one never shows while the page redraws), as VS Code's hovers look. */
+.tooltip {
+	position: fixed;
+	z-index: 10;
+	max-width: min(320px, calc(100vw - 8px));
+	padding: 3px 7px;
+	border: 1px solid var(--vscode-editorHoverWidget-border, var(--card-border));
+	border-radius: 3px;
+	color: var(--vscode-editorHoverWidget-foreground, var(--vscode-foreground));
+	background: var(--vscode-editorHoverWidget-background, var(--vscode-sideBar-background));
+	box-shadow: 0 2px 8px var(--vscode-widget-shadow, #0004);
+	font-size: 0.92em;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+	pointer-events: none;
 }

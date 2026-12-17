@@ -1,6 +1,6 @@
 import * as assert from 'node:assert';
 import type { HcTerminal } from '../hc';
-import { buildBoxes, buildCards, folderKey, type GitInfo, machineOf, relatedToWorkspace, toRow } from '../model';
+import { buildBoxes, buildCards, folderKey, type GitInfo, machineOf, parentOf, parseSandboxes, relatedToWorkspace, toRow, workspaceSandboxMachines } from '../model';
 
 function term(address: string, extra: Partial<HcTerminal> = {}): HcTerminal {
 	return {
@@ -33,13 +33,16 @@ suite('model', () => {
 		assert.strictEqual(toRow(term('t4', { status: { state: 'error' } })).agent?.state, 'idle');
 	});
 
-	test('cards: one per [machine, top], Other terminals per machine, ranked by urgency', () => {
+	test('cards: one per [machine, top], a folder card per [machine, folder] outside a repo, ranked by urgency', () => {
 		const rows = [
 			term('t1', { cwd: '/w/a' }),
 			term('t2', { cwd: '/w/a/src', status: { state: 'working', app: 'pi' }, status_ms: 10 }),
 			term('m/t1', { cwd: '/w/b', status: { state: 'blocked', app: 'claude-code' }, status_ms: 5 }),
 			term('t5', { cwd: '/tmp' }),
 			term('t6', { cwd: '/w/c' }),
+			term('t7', { cwd: '/tmp', created_ms: 2000 }),
+			term('m/t8', { cwd: '/tmp' }),
+			term('t9', { cwd: '' }),
 		].map(toRow);
 		const g = new Map<string, GitInfo | null>([
 			[folderKey(null, '/w/a'), git(null, '/w/a')],
@@ -49,9 +52,23 @@ suite('model', () => {
 			[folderKey(null, '/w/c'), git(null, '/w/c', { changes: 2 })],
 		]);
 		const cards = buildCards(rows, g);
-		assert.deepStrictEqual(cards.map((c) => c.name), ['b', 'a', 'c', 'Other terminals']);
-		assert.deepStrictEqual(cards.map((c) => c.rank), [0, 2, 4, 5]);
+		assert.deepStrictEqual(cards.map((c) => [c.machine, c.name]), [['m', 'b'], [null, 'a'], [null, 'c'], [null, 'tmp'], ['m', 'tmp'], [null, 'Other terminals']]);
+		assert.deepStrictEqual(cards.map((c) => c.rank), [0, 2, 4, 5, 5, 5]);
 		assert.deepStrictEqual(cards[1].rows.map((r) => r.address), ['t2', 't1']);
+		const tmp = cards[3];
+		assert.deepStrictEqual([tmp.key, tmp.folder, tmp.git, tmp.rows.map((r) => r.address)], [JSON.stringify([null, '/tmp']), '/tmp', null, ['t5', 't7']]);
+		assert.strictEqual(cards[5].folder, null);
+		const view = buildBoxes(cards, 'none')[0].cards;
+		// The parent is left out when it's only /.
+		assert.strictEqual(view[3].sub, '');
+		assert.strictEqual(view[4].sub, 'm');
+		assert.deepStrictEqual(buildBoxes(cards, 'repo').map((b) => b.name), ['b', 'a', 'c', 'Folders', 'Folders · m']);
+	});
+
+	test('parentOf', () => {
+		assert.strictEqual(parentOf('/a/b/'), '/a');
+		assert.strictEqual(parentOf('/a'), '/');
+		assert.strictEqual(parentOf('/'), null);
 	});
 
 	test('boxes: by machine puts this computer last; by repo keeps worktrees together', () => {
@@ -109,9 +126,47 @@ suite('model', () => {
 
 		const related = relatedToWorkspace(cards, ws, g);
 		assert.deepStrictEqual(related.map((c) => [c.machine, c.name]), [
-			['sbx', 'app'], ['box', 'app'], [null, 'fix'], [null, 'Other terminals'], [null, 'app'],
+			['sbx', 'app'], ['box', 'app'], [null, 'fix'], [null, 'x'], [null, 'app'],
 		]);
-		const other = related.find((c) => !c.git);
-		assert.deepStrictEqual(other?.rows.map((r) => r.address), ['t2']);
+		// Folder cards: the one inside a workspace folder, not /tmp.
+		assert.deepStrictEqual(related.filter((c) => !c.git).map((c) => c.rows.map((r) => r.address)), [['t2']]);
+	});
+
+	test('parseSandboxes: version 1 records only', () => {
+		const text = JSON.stringify({ version: 1, sandboxes: [
+			{ name: 'sbx-dh', mode: 'volume', home: '/u/sbx/sbx-dh', folder: '/u/sbx/sbx-dh/mount', state: 'running', containerId: 'x' },
+			{ name: 'old', older: true },
+		] });
+		assert.deepStrictEqual(parseSandboxes(text), [{ name: 'sbx-dh', home: '/u/sbx/sbx-dh', folder: '/u/sbx/sbx-dh/mount', mode: 'volume' }]);
+		assert.deepStrictEqual(parseSandboxes(JSON.stringify({ version: 2, sandboxes: [] })), []);
+		assert.deepStrictEqual(parseSandboxes('nope'), []);
+	});
+
+	test('workspaceSandboxMachines: the home, inside it, or around it; not one repo under mount/', () => {
+		const sbx = [{ name: 'sbx-dh', home: '/u/sbx/sbx-dh', folder: '/u/sbx/sbx-dh/mount', mode: 'volume' as const }];
+		const m = (folders: string[]) => [...workspaceSandboxMachines(folders, sbx)];
+		assert.deepStrictEqual(m(['/u/sbx/sbx-dh']), ['devc-sbx-sbx-dh']);
+		assert.deepStrictEqual(m(['/u/sbx/sbx-dh/.devcontainer']), ['devc-sbx-sbx-dh']);
+		assert.deepStrictEqual(m(['/u/sbx/sbx-dh/mount/']), ['devc-sbx-sbx-dh']);
+		assert.deepStrictEqual(m(['/u/sbx']), ['devc-sbx-sbx-dh']);
+		assert.deepStrictEqual(m(['/u/sbx/sbx-dh/mount/app']), []);
+		assert.deepStrictEqual(m(['/u/sbx/sbx-dh2']), []);
+	});
+
+	test('relatedToWorkspace: every card on a workspace sandbox machine', () => {
+		const rows = [term('devc-sbx-sbx-dh/t1', { cwd: '/home/dev' }), term('devc-sbx-sbx-dh/t2', { cwd: '/workspaces/app' }), term('devc-sbx-other/t3', { cwd: '/home/dev' })].map(toRow);
+		const g = new Map<string, GitInfo | null>([
+			[folderKey(null, '/u/sbx/sbx-dh'), git(null, '/u/sbx/sbx-dh')],
+			[folderKey('devc-sbx-sbx-dh', '/home/dev'), null],
+			[folderKey('devc-sbx-sbx-dh', '/workspaces/app'), git('devc-sbx-sbx-dh', '/workspaces/app')],
+			[folderKey('devc-sbx-other', '/home/dev'), null],
+		]);
+		const ws = ['/u/sbx/sbx-dh'];
+		const cards = buildCards(rows, g, ws);
+		assert.deepStrictEqual(relatedToWorkspace(cards, ws, g).map((c) => [c.machine, c.name]), [[null, 'sbx-dh']]);
+		const related = relatedToWorkspace(cards, ws, g, new Set(['devc-sbx-sbx-dh']));
+		assert.deepStrictEqual(related.map((c) => [c.machine, c.name]).sort(), [
+			['devc-sbx-sbx-dh', 'dev'], ['devc-sbx-sbx-dh', 'app'], [null, 'sbx-dh'],
+		].sort());
 	});
 });

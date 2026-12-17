@@ -106,3 +106,18 @@ export async function readGit(exec: Exec, folder: string, machine: string | null
 		remotes,
 	};
 }
+
+/** Why a typed branch name can't be one, or undefined (git has the last word). */
+export function branchProblem(value: string): string | undefined {
+	const v = value.trim();
+	if (!v) {
+		return 'Type a branch name';
+	}
+	if (/\s/.test(v) || v.startsWith('-') || v.includes('..') || /[~^:?*[\\]|@\{|\/$|\.lock$|^\/|\/\//.test(v)) {
+		return 'Not a valid branch name';
+	}
+	return undefined;
+}
+
+/** `<top>.worktrees/<branch>`, the branch's slashes as `-`. */
+export const worktreePath = (top: string, branch: string): string => `${top.replace(/\/+$/, '')}.worktrees/${branch.replace(/\//g, '-')}`;

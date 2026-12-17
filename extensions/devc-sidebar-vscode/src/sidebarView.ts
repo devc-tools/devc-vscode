@@ -2,7 +2,9 @@
 // page's messages into herdr-core calls and VS Code terminals. The page never reaches hc.
 
 import * as vscode from 'vscode';
+import type { FilesView } from './filesView';
 import type { HcClient } from './hc';
+import { branchProblem, worktreePath } from './git';
 import { buildBoxes, type Card } from './model';
 import type { FromView, Grouping, Scope, ToView, ViewState } from './protocol';
 import type { Store } from './store';
@@ -13,11 +15,15 @@ const FOLDED_KEY = 'devcSidebar.folded';
 const SCOPE_KEY = 'devcSidebar.scope';
 const GROUPINGS: readonly Grouping[] = ['none', 'machine', 'repo'];
 
+
 export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposable {
 	private view: vscode.WebviewView | undefined;
 	private error: string | null = null;
 	private pending: ReturnType<typeof setTimeout> | undefined;
 	private readonly subs: vscode.Disposable[] = [];
+	private activeKey: string | null = null;
+	/** Set once both views exist. */
+	files: FilesView | undefined;
 
 	constructor(
 		private readonly extensionUri: vscode.Uri,
@@ -46,6 +52,22 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 	async setScope(scope: Scope): Promise<void> {
 		await this.windowMemento.update(SCOPE_KEY, scope);
 		this.push();
+	}
+
+	/** The card holding a terminal became active (its tab was focused). */
+	activateRow(address: string): void {
+		const card = this.store.cards().find((c) => c.rows.some((r) => r.address === address));
+		if (card) {
+			void this.activate(card);
+		}
+	}
+
+	private async activate(card: Card): Promise<void> {
+		if (this.activeKey !== card.key) {
+			this.activeKey = card.key;
+			this.push();
+		}
+		await this.files?.cardActivated(card);
 	}
 
 	setError(message: string | null): void {
@@ -95,10 +117,13 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 			folded: this.memento.get<string[]>(FOLDED_KEY) ?? [],
 			boxes: buildBoxes(scope === 'workspace' ? this.store.workspaceCards() : this.store.cards(), this.group),
 			away: this.store.away,
+			activeKey: this.activeKey,
+			filesRoot: this.files?.rootMode ?? 'cwd',
 		};
 	}
 
-	private push(): void {
+	/** Draws the page again now. */
+	push(): void {
 		this.post({ type: 'state', state: this.state() });
 	}
 
@@ -121,11 +146,15 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 					const row = this.store.rows().find((r) => r.address === m.address);
 					if (row) {
 						this.terminals.show(row.address, row.label, row.machine);
+						this.activateRow(row.address);
 					}
 					break;
 				}
 				case 'openCard': {
 					const card = this.card(m.key);
+					if (card) {
+						await this.activate(card);
+					}
 					const row = card?.rows[0];
 					if (row) {
 						this.terminals.show(row.address, row.label, row.machine);
@@ -149,7 +178,16 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 				case 'newTerminal': {
 					const card = this.card(m.key);
 					if (card) {
+						await this.activate(card);
 						await this.newTerminal(card);
+					}
+					break;
+				}
+				case 'newWorktree': {
+					const card = this.card(m.key);
+					if (card) {
+						await this.activate(card);
+						await this.newWorktree(card);
 					}
 					break;
 				}
@@ -158,6 +196,9 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 					break;
 				case 'setScope':
 					await this.setScope(m.scope);
+					break;
+				case 'setFilesRoot':
+					await this.files?.setRootMode(m.root);
 					break;
 				case 'toggleBox': {
 					const folded = new Set(this.memento.get<string[]>(FOLDED_KEY) ?? []);
@@ -178,13 +219,40 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 	/** A shell in the card's folder, on its machine, attached here. */
 	private async newTerminal(card: Card): Promise<void> {
-		const cwd = card.folder ?? card.rows[0]?.folder;
-		const r = await this.client.call<{ address: string }>('terminal.run', {
-			cwd, no_parent: true, ...(card.machine ? { on: card.machine } : {}),
+		await this.terminals.runShell(card.folder ?? card.rows[0]?.folder, card.machine);
+	}
+
+	/**
+	 * A worktree of a primary checkout, on its machine: `<top>.worktrees/<branch>` (slashes as
+	 * `-`), on the branch if it exists, else a new one from the checkout's HEAD. Then a shell in
+	 * it, so its card shows.
+	 */
+	private async newWorktree(card: Card): Promise<void> {
+		const g = card.git;
+		if (!g || g.linked) {
+			return;
+		}
+		const branch = (await vscode.window.showInputBox({
+			title: `New Worktree of ${card.name}`,
+			prompt: `A branch (made from ${g.branch ?? 'HEAD'} unless it exists); the worktree goes in ${g.top}.worktrees/`,
+			placeHolder: 'feature-name',
+			validateInput: branchProblem,
+		}))?.trim();
+		if (!branch) {
+			return;
+		}
+		const path = worktreePath(g.top, branch);
+		await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Adding worktree ${path}…` }, async () => {
+			const exists = await this.store.exec(['git', 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], g.top, card.machine, 15);
+			const argv = exists.code === 0
+				? ['git', 'worktree', 'add', '--', path, branch]
+				: ['git', 'worktree', 'add', '-b', branch, '--', path];
+			const r = await this.store.exec(argv, g.top, card.machine, 120);
+			if (r.code !== 0) {
+				throw new Error(r.stderr.trim() || `git worktree add failed (${r.code ?? 'signal'})`);
+			}
 		});
-		// A machine's terminal comes back as `t3` from its core: address it through ours.
-		const address = card.machine && !r.address.includes('/') ? `${card.machine}/${r.address}` : r.address;
-		this.terminals.show(address, 'shell', card.machine);
+		await this.terminals.runShell(path, card.machine);
 	}
 
 	private html(webview: vscode.Webview, dist: vscode.Uri): string {

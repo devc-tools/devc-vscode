@@ -18,7 +18,9 @@
     "ui"
   ],
   "activationEvents": [
-    "onView:devcSidebar.cards"
+    "onView:devcSidebar.cards",
+    "onView:devcSidebar.files",
+    "onFileSystem:hc-files"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -37,6 +39,10 @@
           "id": "devcSidebar.cards",
           "name": "Repos",
           "type": "webview"
+        },
+        {
+          "id": "devcSidebar.files",
+          "name": "Files"
         }
       ]
     },
@@ -71,6 +77,80 @@
         "command": "devcSidebar.scope.workspace",
         "title": "Show This Workspace's Repos",
         "category": "devc Sidebar"
+      },
+      {
+        "command": "devcSidebar.files.pin",
+        "title": "Pin Files to This Folder",
+        "category": "devc Sidebar",
+        "icon": "$(pin)"
+      },
+      {
+        "command": "devcSidebar.files.follow",
+        "title": "Follow the Active Card",
+        "category": "devc Sidebar",
+        "icon": "$(pinned)"
+      },
+      {
+        "command": "devcSidebar.files.refresh",
+        "title": "Refresh Files",
+        "category": "devc Sidebar",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "devcSidebar.files.newFile",
+        "title": "New File…",
+        "category": "devc Sidebar",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "devcSidebar.files.newFolder",
+        "title": "New Folder…",
+        "category": "devc Sidebar",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "devcSidebar.files.rename",
+        "title": "Rename…",
+        "category": "devc Sidebar"
+      },
+      {
+        "command": "devcSidebar.files.delete",
+        "title": "Delete",
+        "category": "devc Sidebar"
+      },
+      {
+        "command": "devcSidebar.files.copyPath",
+        "title": "Copy Path",
+        "category": "devc Sidebar"
+      },
+      {
+        "command": "devcSidebar.files.openFolder",
+        "title": "Open Folder in New Window",
+        "category": "devc Sidebar"
+      },
+      {
+        "command": "devcSidebar.files.newTerminal",
+        "title": "New Terminal Here",
+        "category": "devc Sidebar",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "devcSidebar.terminal.splitRight",
+        "title": "Split Right (Same Folder)",
+        "category": "devc Sidebar",
+        "icon": "$(split-horizontal)"
+      },
+      {
+        "command": "devcSidebar.terminal.splitDown",
+        "title": "Split Down (Same Folder)",
+        "category": "devc Sidebar",
+        "icon": "$(split-vertical)"
+      },
+      {
+        "command": "devcSidebar.terminal.split",
+        "title": "Split (Same Folder)",
+        "category": "devc Sidebar",
+        "icon": "$(split-horizontal)"
       }
     ],
     "menus": {
@@ -79,6 +159,142 @@
           "command": "devcSidebar.refresh",
           "when": "view == devcSidebar.cards",
           "group": "navigation"
+        },
+        {
+          "command": "devcSidebar.files.pin",
+          "when": "view == devcSidebar.files && devcSidebar.filesFollow",
+          "group": "navigation@1"
+        },
+        {
+          "command": "devcSidebar.files.follow",
+          "when": "view == devcSidebar.files && !devcSidebar.filesFollow",
+          "group": "navigation@1"
+        },
+        {
+          "command": "devcSidebar.files.newFile",
+          "when": "view == devcSidebar.files && devcSidebar.hasFilesTarget",
+          "group": "navigation@2"
+        },
+        {
+          "command": "devcSidebar.files.newFolder",
+          "when": "view == devcSidebar.files && devcSidebar.hasFilesTarget",
+          "group": "navigation@3"
+        },
+        {
+          "command": "devcSidebar.files.refresh",
+          "when": "view == devcSidebar.files",
+          "group": "navigation@4"
+        },
+        {
+          "command": "devcSidebar.files.copyPath",
+          "when": "view == devcSidebar.files && devcSidebar.hasFilesTarget",
+          "group": "1_folder@1"
+        },
+        {
+          "command": "devcSidebar.files.openFolder",
+          "when": "view == devcSidebar.files && devcSidebar.filesLocal",
+          "group": "1_folder@2"
+        },
+        {
+          "command": "devcSidebar.files.newTerminal",
+          "when": "view == devcSidebar.files && devcSidebar.hasFilesTarget",
+          "group": "0_terminal@1"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "devcSidebar.files.newTerminal",
+          "when": "view == devcSidebar.files && viewItem == dir",
+          "group": "inline"
+        },
+        {
+          "command": "devcSidebar.files.newTerminal",
+          "when": "view == devcSidebar.files && viewItem =~ /^(dir|file)$/",
+          "group": "0_terminal@1"
+        },
+        {
+          "command": "devcSidebar.files.newFile",
+          "when": "view == devcSidebar.files && viewItem == dir",
+          "group": "1_new@1"
+        },
+        {
+          "command": "devcSidebar.files.newFolder",
+          "when": "view == devcSidebar.files && viewItem == dir",
+          "group": "1_new@2"
+        },
+        {
+          "command": "devcSidebar.files.copyPath",
+          "when": "view == devcSidebar.files && viewItem =~ /^(dir|file)$/",
+          "group": "2_copy@1"
+        },
+        {
+          "command": "devcSidebar.files.rename",
+          "when": "view == devcSidebar.files && viewItem =~ /^(dir|file)$/",
+          "group": "3_edit@1"
+        },
+        {
+          "command": "devcSidebar.files.delete",
+          "when": "view == devcSidebar.files && viewItem =~ /^(dir|file)$/",
+          "group": "3_edit@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "devcSidebar.files.rename",
+          "when": "false"
+        },
+        {
+          "command": "devcSidebar.files.delete",
+          "when": "false"
+        },
+        {
+          "command": "devcSidebar.files.newFile",
+          "when": "devcSidebar.hasFilesTarget"
+        },
+        {
+          "command": "devcSidebar.files.newFolder",
+          "when": "devcSidebar.hasFilesTarget"
+        },
+        {
+          "command": "devcSidebar.files.copyPath",
+          "when": "devcSidebar.hasFilesTarget"
+        },
+        {
+          "command": "devcSidebar.files.openFolder",
+          "when": "devcSidebar.filesLocal"
+        },
+        {
+          "command": "devcSidebar.files.newTerminal",
+          "when": "devcSidebar.hasFilesTarget"
+        },
+        {
+          "command": "devcSidebar.terminal.splitRight",
+          "when": "devcSidebar.hcTerminal"
+        },
+        {
+          "command": "devcSidebar.terminal.splitDown",
+          "when": "devcSidebar.hcTerminal"
+        },
+        {
+          "command": "devcSidebar.terminal.split",
+          "when": "devcSidebar.hcTerminal"
+        }
+      ],
+      "terminal/context": [
+        {
+          "command": "devcSidebar.terminal.splitRight",
+          "when": "devcSidebar.hcTerminal && terminalEditorFocus",
+          "group": "0_devcSidebar@1"
+        },
+        {
+          "command": "devcSidebar.terminal.splitDown",
+          "when": "devcSidebar.hcTerminal && terminalEditorFocus",
+          "group": "0_devcSidebar@2"
+        },
+        {
+          "command": "devcSidebar.terminal.split",
+          "when": "devcSidebar.hcTerminal && !terminalEditorFocus",
+          "group": "0_devcSidebar@1"
         }
       ]
     },
@@ -90,9 +306,51 @@
           "default": "hc",
           "scope": "application",
           "markdownDescription": "The herdr-core CLI: a name on `PATH` or an absolute path. When `hc` is not on the extension host's `PATH`, `~/.local/bin/hc` is tried."
+        },
+        "devcSidebar.terminalLocation": {
+          "type": "string",
+          "enum": [
+            "editor",
+            "panel"
+          ],
+          "enumDescriptions": [
+            "In an editor tab.",
+            "In the terminal panel."
+          ],
+          "default": "editor",
+          "markdownDescription": "Where a clicked terminal opens. A terminal already open stays where it is."
         }
       }
-    }
+    },
+    "viewsWelcome": [
+      {
+        "view": "devcSidebar.files",
+        "contents": "Click a repo card in Repos to see its folder here, or hover a card for Show Files.",
+        "when": "!devcSidebar.hasFilesTarget"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "devcSidebar.files.rename",
+        "key": "f2",
+        "when": "focusedView == devcSidebar.files && !inputFocus"
+      },
+      {
+        "command": "devcSidebar.files.delete",
+        "key": "delete",
+        "mac": "cmd+backspace",
+        "when": "focusedView == devcSidebar.files && !inputFocus"
+      }
+    ],
+    "resourceLabelFormatters": [
+      {
+        "scheme": "hc-files",
+        "formatting": {
+          "label": "${authority} › ${path}",
+          "separator": "/"
+        }
+      }
+    ]
   },
   "scripts": {
     "vscode:prepublish": "npm run build",
@@ -101,7 +359,7 @@
     "build": "npm run compile && npm run bundle",
     "watch": "tsc -watch -p ./",
     "lint": "eslint src",
-    "unit": "mocha --ui tdd out/test/model.test.js out/test/git.test.js out/test/hc.test.js",
+    "unit": "mocha --ui tdd out/test/model.test.js out/test/git.test.js out/test/hc.test.js out/test/hcFiles.test.js",
     "pretest": "npm run build && npm run lint",
     "test": "vscode-test",
     "package:dev": "vsce package --no-dependencies -o devc-sidebar-vscode-dev.vsix && code --install-extension devc-sidebar-vscode-dev.vsix"

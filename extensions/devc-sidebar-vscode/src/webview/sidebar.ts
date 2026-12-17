@@ -1,10 +1,13 @@
 // The Repos page: devc web's In use cards, drawn from the ViewState the extension sends. A header
 // with the grouping toggle (List / By machine / By repo), then boxes of repo cards. A card's head
 // (name, worktree's repo · branch · machine, git mark, agent summary) opens its most urgent row;
-// a row opens its terminal. Hovered, a card offers + (new terminal there), a row × (end it).
+// a row opens its terminal. Hovered, a card offers + (new terminal there) and, on a main checkout, a
+// new worktree; a row a
+// trash can (end it). Under the header, the Files radio: where the Files view starts. The active
+// card (last clicked, or its terminal focused) is outlined.
 
 import { agentMarkPaths, markForApp } from '../agentMarks';
-import type { BoxView, CardView, FromView, Grouping, RowView, Scope, ToView, ViewState } from '../protocol';
+import type { BoxView, CardView, FilesRoot, FromView, Grouping, RowView, Scope, ToView, ViewState } from '../protocol';
 
 declare function acquireVsCodeApi(): { postMessage(msg: FromView): void };
 const vscode = acquireVsCodeApi();
@@ -21,10 +24,21 @@ const ICONS: Record<string, string[]> = {
 	host: ['M2.5 3.5h11v7h-11zM6 13.5h4M8 10.5v3'],
 	terminal: ['M2.5 3.5h11v9h-11zM5 6.5l2 1.5-2 1.5M8.5 10h2.5'],
 	plus: ['M8 3.5v9M3.5 8h9'],
-	close: ['M4.5 4.5l7 7M11.5 4.5l-7 7'],
+	// Files radio: the machine's / (a drive), its /workspaces (stacked folders).
+	drive: ['M2.5 9.5h11v3h-11zM2.5 9.5l2-6h7l2 6M10.5 11h1'],
+	workspaces: ['M5 5.5a1 1 0 0 1 1-1h2l1 1h3.5a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM2.5 8v4.5a1 1 0 0 0 1 1H10'],
+	worktree: ['M5 3.5v9M5 10c0-2.5 5-2 5-4.5M10 2.5v3M8.5 4h3M6.5 12.5a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0'],
+	trash: ['M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5M7 7v3.5M9 7v3.5'],
 	chevron: ['M6 4l4 4-4 4'],
 	folder: ['M2.5 4.5a1 1 0 0 1 1-1h3l1.5 1.5h4.5a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z'],
+	files: ['M2.5 4.5a1 1 0 0 1 1-1h3l1.5 1.5h4.5a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1zM5.5 8.5h5M5.5 10.5h3'],
 };
+
+const FILES_ROOTS: { id: FilesRoot; icon: string; tip: string }[] = [
+	{ id: 'cwd', icon: 'files', tip: 'Active card' },
+	{ id: '/workspaces', icon: 'workspaces', tip: '/workspaces' },
+	{ id: '/', icon: 'drive', tip: 'Machine /' },
+];
 
 const GROUPINGS: { id: Grouping; icon: string; tip: string }[] = [
 	{ id: 'none', icon: 'list', tip: 'List every repo together' },
@@ -37,7 +51,8 @@ type Child = Node | string | null | undefined | false;
 function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
 	const el = document.createElement(tag);
 	for (const [k, v] of Object.entries(attrs)) {
-		el.setAttribute(k, v);
+		// Our own tooltip (see showTip): a native one never shows when the page redraws under it.
+		el.setAttribute(k === 'title' ? 'data-tip' : k, v);
 	}
 	for (const c of children) {
 		if (c) {
@@ -131,7 +146,7 @@ function rowEl(r: RowView): HTMLElement {
 		h('span', { class: 'label' }, r.label),
 		r.agent && r.agent.state !== 'idle' ? h('span', { class: `state ${r.agent.state}` }, STATUS_LABEL[r.agent.state]) : null,
 		h('span', { class: 'trail' }, r.agent ? age(r.agent.since) : ''),
-		iconButton('close', `End ${r.label}`, () => send({ type: 'endRow', address: r.address })));
+		iconButton('trash', `End ${r.label} (its program stops)`, () => send({ type: 'endRow', address: r.address })));
 	el.dataset.focusKey = r.address;
 	const open = () => send({ type: 'openRow', address: r.address });
 	el.addEventListener('click', open);
@@ -144,16 +159,17 @@ function rowEl(r: RowView): HTMLElement {
 	return el;
 }
 
-function cardEl(c: CardView): HTMLElement {
+function cardEl(c: CardView, active: boolean): HTMLElement {
 	const idle = !c.top || c.top.status === 'idle';
 	const empty = c.rows.length === 0;
-	const tip = empty ? `${c.folder}\nNo terminals: click for a new one` : c.folder ?? 'Terminals outside any repo';
+	const tip = empty ? `${c.folder}\nNo terminals: click for a new one` : c.git ? c.folder ?? '' : `${c.folder ?? 'Terminals with no folder'}\nNot in a git repo`;
 	const head = h('div', { class: `row card-head${idle ? ' idle' : ''}`, role: 'button', tabindex: '0', title: tip },
 		h('span', { class: 'label' },
 			h('span', { class: 'name' }, c.name),
 			c.sub ? h('span', { class: 'sub' }, c.sub) : null),
 		c.top && c.top.status !== 'idle' ? h('span', { class: `badge ${c.top.status}`, title: `${c.top.count} ${STATUS_LABEL[c.top.status]}` }, String(c.top.count)) : null,
 		gitMark(c.git),
+		c.git?.primary ? iconButton('worktree', `New worktree of ${c.name}`, () => send({ type: 'newWorktree', key: c.key })) : null,
 		iconButton('plus', c.folder ? `New terminal in ${c.name}` : 'New terminal', () => send({ type: 'newTerminal', key: c.key })));
 	head.dataset.focusKey = c.key;
 	const open = () => send({ type: 'openCard', key: c.key });
@@ -163,18 +179,19 @@ function cardEl(c: CardView): HTMLElement {
 			open();
 		}
 	});
-	const card = h('section', { class: `card${c.folder ? '' : ' other'}${empty ? ' empty-card' : ''}` }, head);
+	const card = h('section', { class: `card${c.git ? '' : ' other'}${empty ? ' empty-card' : ''}${active ? ' active' : ''}` }, head);
 	for (const r of c.rows) {
 		card.append(rowEl(r));
 	}
 	return card;
 }
 
-function boxEl(b: BoxView, folded: boolean, away: string | undefined): HTMLElement {
+function boxEl(b: BoxView, folded: boolean, away: string | undefined, s: ViewState): HTMLElement {
+	const cards = () => b.cards.map((c) => cardEl(c, c.key === s.activeKey));
 	if (b.name === null) {
-		return h('div', { class: 'box plain' }, ...b.cards.map(cardEl));
+		return h('div', { class: 'box plain' }, ...cards());
 	}
-	const kindIcon = b.kind === 'host' ? 'host' : b.kind === 'repo' ? 'repo' : b.kind === 'other' ? 'terminal' : 'machine';
+	const kindIcon = b.kind === 'host' ? 'host' : b.kind === 'repo' ? 'repo' : b.kind === 'other' ? 'folder' : 'machine';
 	const head = h('div', { class: 'row box-head', role: 'button', tabindex: '0', 'aria-expanded': String(!folded), title: away ? `${b.name}: ${away}` : b.name },
 		icon('chevron', 'icon chevron'),
 		icon(kindIcon),
@@ -189,10 +206,10 @@ function boxEl(b: BoxView, folded: boolean, away: string | undefined): HTMLEleme
 			send({ type: 'toggleBox', key: b.key });
 		}
 	});
-	return h('div', { class: `box${folded ? ' folded' : ''}` }, head, folded ? null : h('div', { class: 'box-cards' }, ...b.cards.map(cardEl)));
+	return h('div', { class: `box${folded ? ' folded' : ''}` }, head, folded ? null : h('div', { class: 'box-cards' }, ...cards()));
 }
 
-function header(group: Grouping, scope: Scope): HTMLElement {
+function header(group: Grouping, scope: Scope, root: FilesRoot): HTMLElement {
 	const workspace = scope === 'workspace';
 	const tip = workspace ? "Showing this workspace's repos: show every repo" : "Show only this workspace's repos";
 	const toggle = h('button', { type: 'button', class: 'scope', 'aria-pressed': String(workspace), title: tip, 'aria-label': tip }, icon('folder'));
@@ -203,17 +220,28 @@ function header(group: Grouping, scope: Scope): HTMLElement {
 		b.addEventListener('click', () => send({ type: 'setGroup', group: g.id }));
 		picker.append(b);
 	}
-	return h('header', { class: 'header' }, h('span', { class: 'title' }, workspace ? 'This workspace' : 'In use'), toggle, picker);
+	// Where the Files view starts: the card's folder, its machine's / or /workspaces.
+	const files = h('div', { class: 'picker', role: 'radiogroup', 'aria-label': 'Files starts at' });
+	for (const r of FILES_ROOTS) {
+		const b = h('button', { type: 'button', role: 'radio', 'aria-checked': String(r.id === root), title: r.tip, 'aria-label': r.tip }, icon(r.icon));
+		b.addEventListener('click', () => send({ type: 'setFilesRoot', root: r.id }));
+		files.append(b);
+	}
+	return h('header', { class: 'header' }, h('span', { class: 'title' }, workspace ? 'This workspace' : 'In use'), toggle, picker, files);
 }
 
 const app = document.getElementById('app')!;
 let state: ViewState | null = null;
+/** The state last drawn, as JSON. */
+let drawn = '';
 let error: string | null = null;
 
 function render(): void {
 	// Keep keyboard focus on the same row or card across redraws.
 	const focused = document.activeElement;
 	const focusKey = focused instanceof HTMLElement ? focused.dataset.focusKey : undefined;
+	// The panes are rebuilt each time: keep where each was scrolled to.
+	const scrolled = [...app.querySelectorAll<HTMLElement>('[data-pane]')].map((el) => [el.dataset.pane, el.scrollTop] as const);
 	app.replaceChildren();
 	if (error) {
 		app.append(h('div', { class: 'error' }, error));
@@ -222,7 +250,7 @@ function render(): void {
 		app.append(h('div', { class: 'empty' }, 'Connecting to herdr-core…'));
 		return;
 	}
-	app.append(header(state.group, state.scope));
+	app.append(header(state.group, state.scope, state.filesRoot));
 	const boxes = state.boxes.filter((b) => b.cards.length);
 	if (boxes.length === 0) {
 		const text = state.scope === 'all'
@@ -231,9 +259,22 @@ function render(): void {
 		app.append(h('div', { class: 'empty' }, text));
 	}
 	const folded = new Set(state.folded);
+	// Everything scrolls in the main pane; This computer sits at the bottom, as tall as it needs.
+	const main = h('div', { class: 'pane main', 'data-pane': 'main' });
+	const bottom = h('div', { class: 'pane bottom', 'data-pane': 'bottom' });
 	for (const b of boxes) {
 		const machine = b.kind === 'machine' ? b.name ?? '' : '';
-		app.append(boxEl(b, folded.has(b.key), state.away[machine]));
+		(b.kind === 'host' ? bottom : main).append(boxEl(b, folded.has(b.key), state.away[machine], state));
+	}
+	app.append(main);
+	if (bottom.childElementCount) {
+		app.append(bottom);
+	}
+	for (const [pane, top] of scrolled) {
+		const el = app.querySelector<HTMLElement>(`[data-pane="${pane}"]`);
+		if (el) {
+			el.scrollTop = top;
+		}
 	}
 	if (focusKey) {
 		[...app.querySelectorAll<HTMLElement>('[data-focus-key]')].find((el) => el.dataset.focusKey === focusKey)?.focus();
@@ -243,14 +284,91 @@ function render(): void {
 window.addEventListener('message', (e: MessageEvent<ToView>) => {
 	const msg = e.data;
 	if (msg.type === 'state') {
+		// Most pushes change nothing drawn; a redraw would only reset hover and focus.
+		const text = JSON.stringify(msg.state);
+		if (text === drawn) {
+			return;
+		}
+		drawn = text;
 		state = msg.state;
 	} else if (msg.type === 'error') {
+		if (msg.message === error) {
+			return;
+		}
 		error = msg.message;
 	}
 	render();
+	showTip();
 });
 
+// The tooltip: the hovered element's data-tip, after a pause, in the hover widget's colors. It
+// lives outside #app and finds its element again by the pointer after a redraw.
+const tip = h('div', { class: 'tooltip', role: 'tooltip' });
+tip.hidden = true;
+document.body.append(tip);
+let pointer: { x: number; y: number } | null = null;
+let tipText: string | null = null;
+let tipTimer: ReturnType<typeof setTimeout> | undefined;
+
+function tipTarget(): HTMLElement | null {
+	const el = pointer ? document.elementFromPoint(pointer.x, pointer.y) : null;
+	return el instanceof Element ? el.closest<HTMLElement>('[data-tip]') : null;
+}
+
+function placeTip(target: HTMLElement): void {
+	const r = target.getBoundingClientRect();
+	tip.hidden = false;
+	const w = tip.offsetWidth;
+	const hgt = tip.offsetHeight;
+	const below = r.bottom + 4 + hgt <= window.innerHeight;
+	tip.style.top = `${below ? r.bottom + 4 : Math.max(0, r.top - 4 - hgt)}px`;
+	tip.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - w - 4))}px`;
+}
+
+function hideTip(): void {
+	clearTimeout(tipTimer);
+	tipText = null;
+	tip.hidden = true;
+}
+
+/** Shows, moves or hides the tooltip for what is under the pointer now. */
+function showTip(): void {
+	const target = tipTarget();
+	const text = target?.dataset.tip ?? null;
+	if (text === tipText) {
+		if (target && !tip.hidden) {
+			placeTip(target);
+		}
+		return;
+	}
+	hideTip();
+	if (text) {
+		tipText = text;
+		tipTimer = setTimeout(() => {
+			const now = tipTarget();
+			if (now && now.dataset.tip === tipText) {
+				tip.textContent = tipText;
+				placeTip(now);
+			}
+		}, 500);
+	}
+}
+
+document.addEventListener('mousemove', (e) => {
+	pointer = { x: e.clientX, y: e.clientY };
+	showTip();
+});
+document.addEventListener('mouseleave', () => {
+	pointer = null;
+	hideTip();
+});
+document.addEventListener('mousedown', hideTip);
+document.addEventListener('scroll', hideTip, true);
+
 // Ages tick over.
-setInterval(render, 60000);
+setInterval(() => {
+	render();
+	showTip();
+}, 60000);
 render();
 send({ type: 'ready' });

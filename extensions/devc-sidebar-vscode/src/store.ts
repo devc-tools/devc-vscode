@@ -5,7 +5,7 @@
 
 import { decodeExec, type HcClient, type HcExecResult, type HcMachine, type HcOpen, HcSubscription, type HcTerminal } from './hc';
 import { readGit, type Exec } from './git';
-import { buildCards, folderKey, relatedToWorkspace, type Card, type GitInfo, type Row, toRow } from './model';
+import { buildCards, folderKey, parseSandboxes, relatedToWorkspace, type Card, type GitInfo, type Row, type Sandbox, sandboxMachine, toRow, workspaceSandboxMachines } from './model';
 
 const RECHECK_MS = 20000;
 const AT_ONCE = 6;
@@ -24,6 +24,9 @@ export class Store {
 	/** This window's workspace folders (paths on this computer). */
 	private workspace: string[] = [];
 	private readonly git = new Map<string, GitInfo | null>();
+	/** devc-sbx's sandboxes on this computer, stopped ones too (their homes and machine names stay). */
+	private sandboxes: Sandbox[] = [];
+	private readingSandboxes = false;
 	private readonly checked = new Map<string, number>();
 	private reading = false;
 	private visible = true;
@@ -31,11 +34,21 @@ export class Store {
 	private gitTimer: ReturnType<typeof setInterval> | undefined;
 	/** machine name → why it's away */
 	away: Record<string, string> = {};
+	/** Every machine herdr-core has added, from the last `machine.list`. */
+	private machineNames: string[] = [];
+	private settleMachines!: () => void;
+	/** Settles after the first `machine.list` answers (or fails). */
+	readonly machinesKnown = new Promise<void>((resolve) => { this.settleMachines = resolve; });
 
 	constructor(private readonly client: HcClient, open: HcOpen, private readonly handlers: StoreHandlers) {
 		this.sub = new HcSubscription(open, {
 			changed: (map) => {
 				this.terminals = [...map.values()].filter((t) => t.state !== 'finished');
+				// A sandbox made since the last read: its machine has terminals before we know its home.
+				const known = new Set(this.sandboxes.map((s) => sandboxMachine(s.name)));
+				if (this.rows().some((r) => r.machine?.startsWith('devc-sbx-') && !known.has(r.machine))) {
+					void this.readSandboxes();
+				}
 				this.handlers.changed();
 				this.readDue();
 			},
@@ -60,7 +73,18 @@ export class Store {
 
 	/** The cards related to this window's workspace folders. */
 	workspaceCards(): Card[] {
-		return relatedToWorkspace(this.cards(), this.workspace, this.git);
+		return relatedToWorkspace(this.cards(), this.workspace, this.git, workspaceSandboxMachines(this.workspace, this.sandboxes));
+	}
+
+	/** devc-sbx's sandboxes on this computer, as last read. */
+	get sandboxList(): readonly Sandbox[] {
+		return this.sandboxes;
+	}
+
+	/** A machine herdr-core has added, by its name in any case (URI authorities are lowercased). */
+	machineNamed(name: string): string | undefined {
+		const lower = name.toLowerCase();
+		return [...this.machineNames, ...this.rows().map((r) => r.machine ?? '')].find((m) => m && m.toLowerCase() === lower);
 	}
 
 	get workspaceFolders(): readonly string[] {
@@ -72,6 +96,7 @@ export class Store {
 		this.workspace = [...new Set(paths)];
 		this.handlers.changed();
 		this.readDue();
+		void this.readSandboxes();
 	}
 
 	/** Polls only while the view shows. */
@@ -92,6 +117,7 @@ export class Store {
 		this.checked.clear();
 		this.sub.restart();
 		void this.readMachines();
+		void this.readSandboxes();
 	}
 
 	dispose(): void {
@@ -103,6 +129,7 @@ export class Store {
 	private async readMachines(): Promise<void> {
 		try {
 			const r = await this.client.call<{ machines?: HcMachine[] }>('machine.list', {});
+			this.machineNames = (r.machines ?? []).map((m) => m.name);
 			const away: Record<string, string> = {};
 			for (const m of r.machines ?? []) {
 				if (m.state && m.state !== 'connected' && m.state !== 'connecting') {
@@ -115,6 +142,31 @@ export class Store {
 			}
 		} catch {
 			// The subscription reports herdr-core being down.
+		} finally {
+			this.settleMachines();
+		}
+	}
+
+	/** `devc-sbx ls --json` on this computer; no devc-sbx (or a failure) keeps the last list. */
+	private async readSandboxes(): Promise<void> {
+		if (this.readingSandboxes) {
+			return;
+		}
+		this.readingSandboxes = true;
+		try {
+			const r = await this.exec(['devc-sbx', 'ls', '--json'], '/', null, 15);
+			if (r.code !== 0) {
+				return;
+			}
+			const sandboxes = parseSandboxes(r.stdout);
+			if (JSON.stringify(sandboxes) !== JSON.stringify(this.sandboxes)) {
+				this.sandboxes = sandboxes;
+				this.handlers.changed();
+			}
+		} catch {
+			// herdr-core down: the subscription reports it.
+		} finally {
+			this.readingSandboxes = false;
 		}
 	}
 

@@ -29,6 +29,9 @@ Decided with the user:
    opens as `file:` (full language servers). Language servers on a sandbox's files need the files
    on this machine (a devc-sbx `--host` workspace is): map such a path back to its host folder
    where the machine's mounts say so; otherwise only VS Code's single-file features apply.
+   *Done without a plan doc (2026-12-16):* the Files view (follows the active card, can be pinned),
+   `hc-files` over `machine.exec` + `file.write` (`file.read` refuses non-text), sandbox mounts
+   mapped to `file:`, Open Folder for local roots. Still to do: a card's changed files.
 3. **Git** (a later plan): a card's Commits / Staged / Changes sections, stage and commit run in
    the machine with `machine.exec`, Fetch / Pull / Push as devc web defines them.
 4. **Triage** (a later plan): Not in use (park), repo colors, tags, scope picker, past sessions.
