@@ -42,7 +42,11 @@ opens there, so its card shows.
 **Split** (right-click inside a terminal opened from here): a new shell in the same working folder
 on the same machine. In an editor tab, **Split Right (Same Folder)** and **Split Down (Same
 Folder)** open it in a new editor group to the right or below; in the terminal panel, which
-splits side by side only, **Split (Same Folder)**.
+splits side by side only, **Split (Same Folder)**. VS Code's own editor split of one of these
+terminals (the tab's **Split Right / Down / Up / Left**, the title bar's split button) does the
+same: VS Code copies the terminal, which would attach to the same agent again, so the copy is
+swapped for a new shell in that folder. (VS Code's **Split Terminal** opens its default shell, on
+this computer.)
 
 Git (branch, changes, remotes) is read on the terminal's own machine through herdr-core (`machine.exec`), never on this
 computer for a sandbox's repo: when a folder is first seen, then at most every 20 s while the

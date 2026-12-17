@@ -4,6 +4,14 @@
 import * as vscode from 'vscode';
 import type { HcClient } from './hc';
 
+/** The address a VS Code terminal runs `hc attach <address>` for, from how it was made. */
+export function attachedTo(term: vscode.Terminal): string | undefined {
+	const o = term.creationOptions as vscode.TerminalOptions;
+	const args = Array.isArray(o.shellArgs) ? o.shellArgs : [];
+	const exe = (o.shellPath ?? '').split('/').pop();
+	return exe === 'hc' && args.length === 2 && args[0] === 'attach' ? args[1] : undefined;
+}
+
 /** Where a new terminal opens: the setting's place, or an editor group / beside a panel terminal. */
 export type TerminalPlace = vscode.TerminalEditorLocationOptions | vscode.TerminalSplitLocationOptions;
 
@@ -12,6 +20,10 @@ export class AttachTerminals implements vscode.Disposable {
 	private readonly sub: vscode.Disposable;
 
 	constructor(private readonly hcPath: () => string, private readonly client: HcClient) {
+		// Terminals this window opened before the extension (re)started are still ours.
+		for (const t of vscode.window.terminals) {
+			this.addressOf(t);
+		}
 		this.sub = vscode.window.onDidCloseTerminal((t) => {
 			for (const [address, term] of this.open) {
 				if (term === t) {
@@ -28,7 +40,28 @@ export class AttachTerminals implements vscode.Disposable {
 				return address;
 			}
 		}
-		return undefined;
+		// One opened before the extension last restarted (a reinstall, say): its own arguments say.
+		const address = term && attachedTo(term);
+		if (address && term.exitStatus === undefined && !this.isOpen(address)) {
+			this.open.set(address, term);
+		}
+		return address;
+	}
+
+	/**
+	 * The address a terminal VS Code made by copying one of ours attaches to: splitting a
+	 * terminal editor copies its launch config, so the copy runs `hc attach` on the same address
+	 * while ours is still open.
+	 */
+	copyOf(term: vscode.Terminal): string | undefined {
+		const address = attachedTo(term);
+		const ours = address ? this.open.get(address) : undefined;
+		return ours && ours !== term && ours.exitStatus === undefined ? address : undefined;
+	}
+
+	private isOpen(address: string): boolean {
+		const t = this.open.get(address);
+		return t !== undefined && t.exitStatus === undefined;
 	}
 
 	/** A new shell in `cwd` on `machine` (null: this computer), attached here. */

@@ -15,6 +15,7 @@
 - A folder card leaves out its parent when that's only `/`.
 - Files: New Terminal Here on a folder: a shell there on the card's machine (a sandbox's, in the sandbox).
 - Split Right / Split Down (Same Folder) in an editor terminal's context menu, Split (Same Folder) in the panel's: a new shell where that terminal's program is.
+- VS Code's own editor split of a sidebar terminal opens a new shell in the same folder, not a second view of the same agent.
 - New worktree on a main checkout's card: `git worktree add` into `<checkout>.worktrees/<branch>` on its machine, then a shell there.
 - Show Files is gone from cards: Files follows the card clicked.
 
