@@ -4,8 +4,17 @@ export type AgentState = 'blocked' | 'done' | 'working' | 'idle';
 export type Grouping = 'none' | 'machine' | 'repo';
 /** `all`: every terminal's card; `workspace`: only those related to this window's workspace folders. */
 export type Scope = 'all' | 'workspace';
-/** Where the Files view starts on the card's machine: the card's folder, `/` or `/workspaces`. */
-export type FilesRoot = 'cwd' | '/' | '/workspaces';
+/**
+ * Where the Files view starts on the card's machine: the card's folder, `/`, or Places (a machine's
+ * ~, /host and /workspaces; This computer's folders with terminals).
+ */
+export type FilesRoot = 'cwd' | '/' | 'places';
+
+/** A piece of a card's label after its name; a branch is drawn with a branch icon. */
+export interface LabelPart {
+	text: string;
+	kind: 'repo' | 'branch' | 'where' | 'machine';
+}
 
 export interface RowView {
 	address: string;
@@ -20,8 +29,8 @@ export interface CardView {
 	key: string;
 	machine: string | null;
 	name: string;
-	/** "repo · branch · machine", parts left out when empty */
-	sub: string;
+	/** After the name: repo (a worktree's) · branch · where · machine, empty parts left out */
+	sub: LabelPart[];
 	/** git top, or the terminals' folder outside a repo; null for Other terminals (no folder) */
 	folder: string | null;
 	/** `primary`: the main checkout (not a linked worktree), which New Worktree is offered on */
@@ -37,13 +46,37 @@ export interface BoxView {
 	cards: CardView[];
 }
 
+/** A checkout on a machine with no card: what Not in use lists, labeled as a card is. */
+export interface IdleItemView {
+	/** Its folder's name. */
+	name: string;
+	folder: string;
+	sub: LabelPart[];
+	/** A main checkout (not a linked worktree), which New Worktree is offered on. */
+	primary: boolean;
+}
+
+export interface IdleView {
+	machine: string;
+	items: IdleItemView[];
+}
+
 export interface ViewState {
 	group: Grouping;
+	/** For machines' cards; This computer has its own (`hostScope`). */
 	scope: Scope;
+	hostScope: Scope;
+	/** This computer's cards: by repo under the repo grouping, else one plain box. */
+	host: BoxView[];
+	/** Not in use, per machine (devc machines' /workspaces). */
+	idle: IdleView[];
+	/** Machines whose Not in use is unfolded. */
+	idleOpen: string[];
 	/** whether the window has a folder on this computer open */
 	hasWorkspace: boolean;
 	/** box keys folded */
 	folded: string[];
+	/** Machines' cards (never This computer's). */
 	boxes: BoxView[];
 	/** machines herdr-core can't reach: name → why */
 	away: Record<string, string>;
@@ -65,5 +98,9 @@ export type FromView =
 	| { type: 'newWorktree'; key: string }
 	| { type: 'setGroup'; group: Grouping }
 	| { type: 'setScope'; scope: Scope }
+	| { type: 'setHostScope'; scope: Scope }
+	| { type: 'toggleIdle'; machine: string }
+	| { type: 'newIdleTerminal'; machine: string; folder: string }
+	| { type: 'newIdleWorktree'; machine: string; folder: string }
 	| { type: 'setFilesRoot'; root: FilesRoot }
 	| { type: 'toggleBox'; key: string };

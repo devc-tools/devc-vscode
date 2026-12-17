@@ -12,6 +12,7 @@ import { SidebarView } from './sidebarView';
 import { registerSplitCommands } from './splitCommands';
 import { Store } from './store';
 import { AttachTerminals } from './terminals';
+import { WindowTitle } from './windowTitle';
 
 /**
  * `devcSidebar.hcPath`; the default `hc` falls back to `~/.local/bin/hc` when it is not on the
@@ -31,8 +32,12 @@ export function activate(context: vscode.ExtensionContext): void {
 	const client = new HcClient(openHcConnect(hcPath()));
 	const terminals = new AttachTerminals(hcPath, client);
 	let view: SidebarView | undefined;
+	let title: WindowTitle | undefined;
 	const store = new Store(client, openHcConnect(hcPath()), {
-		changed: () => view?.changed(),
+		changed: () => {
+			view?.changed();
+			title?.changed();
+		},
 		health: (why) => view?.setError(why ? `herdr-core: ${why}` : null),
 	});
 	view = new SidebarView(context.extensionUri, context.globalState, context.workspaceState, store, client, terminals);
@@ -40,6 +45,8 @@ export function activate(context: vscode.ExtensionContext): void {
 	view.files = files;
 	const tree = vscode.window.createTreeView('devcSidebar.files', { treeDataProvider: files, showCollapseAll: true, canSelectMany: true });
 	files.attach(tree);
+	// The window title names the card in front (`devcSidebar.windowTitle`, saved workspaces only).
+	title = new WindowTitle(store, terminals, context.workspaceState);
 	const fs = new HcFileSystemProvider(new HcFiles((method, params) => client.call(method, params)), store);
 
 	const readFolders = () => store.setWorkspaceFolders(
@@ -71,6 +78,7 @@ export function activate(context: vscode.ExtensionContext): void {
 			}
 		}),
 		view,
+		title,
 		terminals,
 		{ dispose: () => { store.dispose(); client.close(); } },
 	);

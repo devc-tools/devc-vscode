@@ -69,7 +69,8 @@ export function registerFilesCommands(files: FilesView, terminals: AttachTermina
 		run('devcSidebar.files.newFile', (node?: FilesNode) => create(node, false)),
 		run('devcSidebar.files.newFolder', (node?: FilesNode) => create(node, true)),
 		run('devcSidebar.files.rename', async (node?: FilesNode) => {
-			if (node?.kind !== 'entry') {
+			// Places' folders are the machine's, not the tree's to rename.
+			if (node?.kind !== 'entry' || node.place) {
 				return;
 			}
 			const old = posix.basename(node.uri.path);
@@ -87,7 +88,7 @@ export function registerFilesCommands(files: FilesView, terminals: AttachTermina
 		}),
 		run('devcSidebar.files.delete', async (node?: FilesNode, selected?: FilesNode[]) => {
 			const targets = (selected?.length ? selected : node ? [node] : [])
-				.filter((n): n is Extract<FilesNode, { kind: 'entry' }> => n.kind === 'entry');
+				.filter((n): n is Extract<FilesNode, { kind: 'entry' }> => n.kind === 'entry' && !n.place);
 			if (!targets.length) {
 				return;
 			}

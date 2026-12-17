@@ -5,7 +5,7 @@ shows every live [herdr-core](https://herdr.dev) terminal on this computer and o
 its `hc` has added (devc-sbx sandboxes, devc containers, SSH hosts), as a card per repo checkout.
 
 - **A card** is a repo or worktree folder on one machine: its name, the repo it belongs to (for a
-  worktree), its branch, its machine (when the grouping mixes machines), and the git mark as devc
+  worktree), its branch (after a branch icon), its machine (when the grouping mixes machines), and the git mark as devc
   web draws it: **● N** changes to commit, **↑N** to push, **↓N** to pull. Terminals outside any
   repo get a **folder card** per working folder and machine (dashed, with the folder's parent
   where a repo card shows its branch); By repo boxes them as **Folders**, per machine. A
@@ -15,18 +15,29 @@ its `hc` has added (devc-sbx sandboxes, devc containers, SSH hosts), as a card p
   (Claude Code, Copilot, pi, OpenCode), colored by its state.
 - **Cards are ranked** as devc web ranks them: the most urgent agent first, then cards with work
   to commit or push, then the rest; the card that changed last first within a rank.
-- **Group** with the header's toggle: List (every card together), By machine (This computer
-  pinned to the bottom of the view, only as tall as its cards and at most half the view; the
-  machines above scroll on their own), By repo (each repo with its worktrees). Click a box's heading to fold it. Both are
-  remembered.
-- **This workspace** (the header's folder toggle) keeps only the cards related to this window's
+- **This computer** is always its own section at the bottom of the view, whatever the grouping,
+  so this computer's cards never mix with machines' (containers, sandboxes, SSH hosts). It is only
+  as tall as its cards, at most half the view; the machines above scroll on their own. Its
+  heading has its own **This workspace** toggle, kept per window apart from the machines' one.
+- **Group** the machines' cards with the header's toggle: List (every card together), By machine,
+  By repo (each repo with its worktrees). This computer's cards follow By repo too, and are one
+  list otherwise. Click a box's heading to fold it. Both are remembered.
+- **This workspace** (the header's folder toggle, for machines; This computer's heading has its
+  own) keeps only the cards related to this window's
   workspace folders: on this computer, the folders' repos, their worktrees and terminals inside
   them; on any machine, a checkout whose git remote matches a workspace repo's
   (`git@github.com:o/r.git` and `https://github.com/o/r` are the same remote). A folder that is
   a devc-sbx sandbox's home, inside it or around it (as `devc-sbx ls --json` lists the homes)
   brings every card on that sandbox's machine (`devc-sbx-<name>`); a single repo under the home's
   `mount/` does not, and matches by remote as above. Kept per window.
-- **Workspace repos with no terminal** show as an empty card; click it for a new shell there.
+- **Workspace repos with no terminal** show as an empty card; its **+** starts a shell there.
+- **Not in use** (folded, per machine): the repos and worktrees under a devc machine's
+  (`devc-*`) `/workspaces`, at most 3 deep, that have no card, each as an empty card labeled as an
+  In use card is (its folder, a worktree's repo, its branch), in one flat list by name. Its **+**
+  starts a shell there, which makes it a card; a main checkout also offers New worktree. By
+  machine puts it in the machine's box; other groupings, in a box of its own. Found with `find`
+  on the machine when it connects, then every 5 minutes while the view shows, and on
+  Refresh. This workspace keeps only the workspace's sandboxes'.
 
 Click a row to attach to its terminal in an editor tab (`devcSidebar.terminalLocation`: `panel`
 for the terminal panel) (`hc attach`; ctrl+\ detaches,
@@ -59,11 +70,16 @@ The **Files** view (below Repos) shows one card's folder as a tree. Click a file
 - **It follows the active card**: the card you last clicked (its heading, a row, or +), or the
   card whose terminal tab you focus.
 - **Pin it** (the pin in the view's title bar) to keep its folder while you use other cards; the
-  pinned icon follows the active card again. The view's title says which card it shows, and
-  **pinned** while it is. Unpin (or click the card while following) to move it.
+  pinned icon follows the active card again. The view's title says which card it shows; the
+  title bar's icon says whether it's pinned. Unpin (or click the card while following) to move it.
 - **Where it starts**: the last button group in the Repos header picks the card's folder (the
-  default), the card's machine's `/workspaces`, or its `/`. The title says `/` or `/workspaces`
-  when it isn't the card's folder. Kept per window. A folder that isn't there says so in the tree.
+  default; **Active**), **Focused**, or the card's machine's `/` (**Root**). Focused lists a few folders at the top, each
+  its own tree: on a machine (a container, a sandbox) its `~`, `/host` and `/workspaces`, those
+  that are there; on this computer, the folders of its cards that have terminals (`~` for home; a
+  folder inside another listed one is left out). Focused's folders can't be renamed or deleted, and
+  the title bar's New File, New Folder, Copy Path and New Terminal are for one folder, so they hide;
+  right-click one instead. The view's title says the card and its machine; the radio says where it
+  starts, and the pin icon whether it's pinned. Kept per window. A folder that isn't there says so in the tree.
 - In Repos, the active card is outlined.
 - **Where files come from**: a folder on this computer opens as a local folder, with every
   language feature. So does a folder in a devc-sbx sandbox that is mounted from this computer
@@ -71,7 +87,7 @@ The **Files** view (below Repos) shows one card's folder as a tree. Click a file
   Anything else is read and written on its machine through herdr-core (`hc-files://<machine>/<path>`,
   tabs read `<machine> › <path>`), with VS Code's single-file features only. Its open editors
   reload when the file changes there (checked every 5 s). A local card folder's tree updates as
-  files come and go; any other tree (a machine's, or `/` and `/workspaces`) is listed again every
+  files come and go; any other tree (a machine's, `/`, or Focused) is listed again every
   10 s while shown.
 - **New Terminal Here** (a folder's terminal icon on hover, or right-click; a file's folder; the
   title bar's **…** for the top): a shell in that folder on the card's machine. A sandbox folder
@@ -94,10 +110,34 @@ is neither on VS Code's `PATH` nor in `~/.local/bin`.
 | Setting | Default | |
 | --- | --- | --- |
 | `devcSidebar.hcPath` | `hc` | The herdr-core CLI: a name on `PATH` or an absolute path (application scope). |
+| `devcSidebar.terminalLocation` | `editor` | Where a clicked terminal opens: `editor` or `panel`. |
+| `devcSidebar.windowTitle` | `null` (off) | The window title for the card in front; see Window title. |
+
+## Window title
+
+Set `devcSidebar.windowTitle` (for example `${branch}${separator}${machine} (${rootNameShort})`)
+and the window title follows the card in front: the one whose terminal is focused (an editor tab
+or the panel's), or the one whose folder holds the active tab's file (on this computer, a
+machine's `hc-files:`, or a sandbox's folder mounted here). `${folder}`, `${branch}` (the folder
+name off a branch), `${project}` (the repo's name), `${machine}` (empty on this computer) and
+`${title}` (what the terminal's program says it's doing; empty for a file) are filled in; any
+other `${…}` is VS Code's own. A tab that's no card's (a settings page, a terminal not from here)
+leaves the title as it is; a file outside every card restores the workspace's own title.
+
+VS Code has no API for the title, only the `window.title` setting, so this rewrites that setting's
+workspace value, the only one that is the window's alone (a user-level value is every window's).
+In a `.code-workspace` (saved, or untitled in VS Code's storage) `devcSidebar.windowTitle` can be
+set anywhere. In a window opened on a folder, `window.title` lives in the folder's
+`.vscode/settings.json`: set `devcSidebar.windowTitle` in that file and the title is written there
+too (set only in user settings, folder windows are left alone). A window with no folder open has no
+value of its own, so no title. A title you set by hand meanwhile is kept, and restored when no card
+is in front. Turn on one extension's window title per workspace:
+herdr-vscode's `herdr.windowTitle` and devc-vscode's `devc-vscode.windowTitle` write the same
+setting.
 
 ## Not yet
 
-A card's changed files, the Commits / Changes sections, Fetch / Pull / Push, Not in use, repo
+A card's changed files, the Commits / Changes sections, Fetch / Pull / Push, repo
 colors and tags: see
 `.plans/devc-sidebar-extension.md`.
 

@@ -5,7 +5,7 @@ import * as vscode from 'vscode';
 import type { FilesView } from './filesView';
 import type { HcClient } from './hc';
 import { branchProblem, worktreePath } from './git';
-import { buildBoxes, type Card } from './model';
+import { basename, buildBoxes, type Card, idleRepos } from './model';
 import type { FromView, Grouping, Scope, ToView, ViewState } from './protocol';
 import type { Store } from './store';
 import type { AttachTerminals } from './terminals';
@@ -13,6 +13,8 @@ import type { AttachTerminals } from './terminals';
 const GROUP_KEY = 'devcSidebar.group';
 const FOLDED_KEY = 'devcSidebar.folded';
 const SCOPE_KEY = 'devcSidebar.scope';
+const HOST_SCOPE_KEY = 'devcSidebar.hostScope';
+const IDLE_OPEN_KEY = 'devcSidebar.idleOpen';
 const GROUPINGS: readonly Grouping[] = ['none', 'machine', 'repo'];
 
 
@@ -51,6 +53,17 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 	async setScope(scope: Scope): Promise<void> {
 		await this.windowMemento.update(SCOPE_KEY, scope);
+		this.push();
+	}
+
+	/** This computer's own scope, per window; until set, what the machines' was. */
+	get hostScope(): Scope {
+		const s = this.windowMemento.get<string>(HOST_SCOPE_KEY);
+		return s === 'workspace' || s === 'all' ? s : this.scope;
+	}
+
+	async setHostScope(scope: Scope): Promise<void> {
+		await this.windowMemento.update(HOST_SCOPE_KEY, scope);
 		this.push();
 	}
 
@@ -110,12 +123,22 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 	private state(): ViewState {
 		const scope = this.scope;
+		const hostScope = this.hostScope;
+		const group = this.group;
+		const all = this.store.cards();
+		const related = scope === 'workspace' || hostScope === 'workspace' ? this.store.workspaceCards() : all;
+		const machines = (scope === 'workspace' ? related : all).filter((c) => c.machine !== null);
+		const host = (hostScope === 'workspace' ? related : all).filter((c) => c.machine === null);
 		return {
-			group: this.group,
+			group,
 			scope,
+			hostScope,
 			hasWorkspace: this.store.workspaceFolders.length > 0,
 			folded: this.memento.get<string[]>(FOLDED_KEY) ?? [],
-			boxes: buildBoxes(scope === 'workspace' ? this.store.workspaceCards() : this.store.cards(), this.group),
+			boxes: buildBoxes(machines, group),
+			host: buildBoxes(host, group === 'repo' ? 'repo' : 'none'),
+			idle: idleRepos(this.store.found, all, scope === 'workspace' ? this.store.workspaceMachines() : undefined),
+			idleOpen: this.memento.get<string[]>(IDLE_OPEN_KEY) ?? [],
 			away: this.store.away,
 			activeKey: this.activeKey,
 			filesRoot: this.files?.rootMode ?? 'cwd',
@@ -156,11 +179,9 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 						await this.activate(card);
 					}
 					const row = card?.rows[0];
+					// A workspace repo with no terminal yet only becomes active: its + starts one.
 					if (row) {
 						this.terminals.show(row.address, row.label, row.machine);
-					} else if (card) {
-						// A workspace repo with no terminal yet.
-						await this.newTerminal(card);
 					}
 					break;
 				}
@@ -185,9 +206,9 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 				}
 				case 'newWorktree': {
 					const card = this.card(m.key);
-					if (card) {
+					if (card?.git && !card.git.linked) {
 						await this.activate(card);
-						await this.newWorktree(card);
+						await this.newWorktree(card.machine, card.git.top, card.name, card.git.branch);
 					}
 					break;
 				}
@@ -196,6 +217,28 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 					break;
 				case 'setScope':
 					await this.setScope(m.scope);
+					break;
+				case 'setHostScope':
+					await this.setHostScope(m.scope);
+					break;
+				case 'toggleIdle': {
+					const open = new Set(this.memento.get<string[]>(IDLE_OPEN_KEY) ?? []);
+					if (!open.delete(m.machine)) {
+						open.add(m.machine);
+					}
+					await this.memento.update(IDLE_OPEN_KEY, [...open]);
+					this.push();
+					break;
+				}
+				case 'newIdleTerminal':
+					if (this.isFound(m.machine, m.folder)) {
+						await this.terminals.runShell(m.folder, m.machine);
+					}
+					break;
+				case 'newIdleWorktree':
+					if (this.isFound(m.machine, m.folder, true)) {
+						await this.newWorktree(m.machine, m.folder, basename(m.folder), null);
+					}
 					break;
 				case 'setFilesRoot':
 					await this.files?.setRootMode(m.root);
@@ -217,6 +260,11 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 		}
 	}
 
+	/** A folder Not in use lists (`main`: a main checkout): only those are acted on from the page. */
+	private isFound(machine: string, folder: string, main = false): boolean {
+		return this.store.found.get(machine)?.some((f) => f.folder === folder && (!main || f.main === null)) ?? false;
+	}
+
 	/** A shell in the card's folder, on its machine, attached here. */
 	private async newTerminal(card: Card): Promise<void> {
 		await this.terminals.runShell(card.folder ?? card.rows[0]?.folder, card.machine);
@@ -227,32 +275,28 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 	 * `-`), on the branch if it exists, else a new one from the checkout's HEAD. Then a shell in
 	 * it, so its card shows.
 	 */
-	private async newWorktree(card: Card): Promise<void> {
-		const g = card.git;
-		if (!g || g.linked) {
-			return;
-		}
-		const branch = (await vscode.window.showInputBox({
-			title: `New Worktree of ${card.name}`,
-			prompt: `A branch (made from ${g.branch ?? 'HEAD'} unless it exists); the worktree goes in ${g.top}.worktrees/`,
+	private async newWorktree(machine: string | null, top: string, name: string, branch: string | null): Promise<void> {
+		const typed = (await vscode.window.showInputBox({
+			title: `New Worktree of ${name}`,
+			prompt: `A branch (made from ${branch ?? 'HEAD'} unless it exists); the worktree goes in ${top}.worktrees/`,
 			placeHolder: 'feature-name',
 			validateInput: branchProblem,
 		}))?.trim();
-		if (!branch) {
+		if (!typed) {
 			return;
 		}
-		const path = worktreePath(g.top, branch);
+		const path = worktreePath(top, typed);
 		await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Adding worktree ${path}…` }, async () => {
-			const exists = await this.store.exec(['git', 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], g.top, card.machine, 15);
+			const exists = await this.store.exec(['git', 'rev-parse', '--verify', '--quiet', `refs/heads/${typed}`], top, machine, 15);
 			const argv = exists.code === 0
-				? ['git', 'worktree', 'add', '--', path, branch]
-				: ['git', 'worktree', 'add', '-b', branch, '--', path];
-			const r = await this.store.exec(argv, g.top, card.machine, 120);
+				? ['git', 'worktree', 'add', '--', path, typed]
+				: ['git', 'worktree', 'add', '-b', typed, '--', path];
+			const r = await this.store.exec(argv, top, machine, 120);
 			if (r.code !== 0) {
 				throw new Error(r.stderr.trim() || `git worktree add failed (${r.code ?? 'signal'})`);
 			}
 		});
-		await this.terminals.runShell(path, card.machine);
+		await this.terminals.runShell(path, machine);
 	}
 
 	private html(webview: vscode.Webview, dist: vscode.Uri): string {

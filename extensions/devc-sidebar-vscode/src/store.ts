@@ -5,11 +5,13 @@
 
 import { decodeExec, type HcClient, type HcExecResult, type HcMachine, type HcOpen, HcSubscription, type HcTerminal } from './hc';
 import { readGit, type Exec } from './git';
-import { buildCards, folderKey, parseSandboxes, relatedToWorkspace, type Card, type GitInfo, type Row, type Sandbox, sandboxMachine, toRow, workspaceSandboxMachines } from './model';
+import { buildCards, discoverable, DISCOVER_SCRIPT, folderKey, type Found, parseFound, parseSandboxes, relatedToWorkspace, type Card, type GitInfo, type Row, type Sandbox, sandboxMachine, toRow, workspaceSandboxMachines } from './model';
 
 const RECHECK_MS = 20000;
 const AT_ONCE = 6;
 const MACHINES_MS = 5000;
+/** How often a machine's /workspaces is searched again for checkouts (Not in use). */
+const DISCOVER_MS = 5 * 60 * 1000;
 
 export interface StoreHandlers {
 	/** Cards or machines changed. */
@@ -34,6 +36,10 @@ export class Store {
 	private gitTimer: ReturnType<typeof setInterval> | undefined;
 	/** machine name → why it's away */
 	away: Record<string, string> = {};
+	/** Checkouts under each devc machine's /workspaces, as last found. */
+	readonly found = new Map<string, Found[]>();
+	private readonly foundAt = new Map<string, number>();
+	private readonly finding = new Set<string>();
 	/** Every machine herdr-core has added, from the last `machine.list`. */
 	private machineNames: string[] = [];
 	private settleMachines!: () => void;
@@ -73,7 +79,12 @@ export class Store {
 
 	/** The cards related to this window's workspace folders. */
 	workspaceCards(): Card[] {
-		return relatedToWorkspace(this.cards(), this.workspace, this.git, workspaceSandboxMachines(this.workspace, this.sandboxes));
+		return relatedToWorkspace(this.cards(), this.workspace, this.git, this.workspaceMachines());
+	}
+
+	/** The machines of this window's workspace's sandboxes. */
+	workspaceMachines(): Set<string> {
+		return workspaceSandboxMachines(this.workspace, this.sandboxes);
 	}
 
 	/** devc-sbx's sandboxes on this computer, as last read. */
@@ -115,6 +126,7 @@ export class Store {
 	/** A fresh snapshot, and every folder's git read again. */
 	refresh(): void {
 		this.checked.clear();
+		this.foundAt.clear();
 		this.sub.restart();
 		void this.readMachines();
 		void this.readSandboxes();
@@ -130,6 +142,17 @@ export class Store {
 		try {
 			const r = await this.client.call<{ machines?: HcMachine[] }>('machine.list', {});
 			this.machineNames = (r.machines ?? []).map((m) => m.name);
+			for (const name of [...this.found.keys()]) {
+				if (!this.machineNames.includes(name)) {
+					this.found.delete(name);
+					this.handlers.changed();
+				}
+			}
+			for (const m of r.machines ?? []) {
+				if (m.state === 'connected' && discoverable(m.name) && Date.now() - (this.foundAt.get(m.name) ?? 0) > DISCOVER_MS) {
+					void this.discover(m.name);
+				}
+			}
 			const away: Record<string, string> = {};
 			for (const m of r.machines ?? []) {
 				if (m.state && m.state !== 'connected' && m.state !== 'connecting') {
@@ -144,6 +167,31 @@ export class Store {
 			// The subscription reports herdr-core being down.
 		} finally {
 			this.settleMachines();
+		}
+	}
+
+	/** Searches a machine's /workspaces for checkouts; a failure keeps the last answer. */
+	private async discover(machine: string): Promise<void> {
+		if (this.finding.has(machine)) {
+			return;
+		}
+		this.finding.add(machine);
+		this.foundAt.set(machine, Date.now());
+		try {
+			const r = await this.exec(['sh', '-c', DISCOVER_SCRIPT], '/', machine, 60);
+			if (r.code !== 0) {
+				return;
+			}
+			const found = parseFound(r.stdout);
+			if (JSON.stringify(found) !== JSON.stringify(this.found.get(machine))) {
+				this.found.set(machine, found);
+				this.handlers.changed();
+			}
+		} catch {
+			// Unreachable now: tried again in 30 s (or on Refresh).
+			this.foundAt.set(machine, Date.now() - DISCOVER_MS + 30000);
+		} finally {
+			this.finding.delete(machine);
 		}
 	}
 

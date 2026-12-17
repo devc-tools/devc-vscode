@@ -4,7 +4,7 @@
 
 import { normalizeRemote } from './git';
 import type { HcTerminal } from './hc';
-import type { AgentState, BoxView, CardView, Grouping, RowView } from './protocol';
+import type { AgentState, BoxView, CardView, Grouping, IdleView, LabelPart, RowView } from './protocol';
 
 export const STATUS_ORDER: readonly AgentState[] = ['blocked', 'done', 'working', 'idle'];
 
@@ -281,13 +281,23 @@ export function topStatus(rows: readonly Row[]): { status: AgentState; count: nu
 	return null;
 }
 
+/** A card's label after its name: repo (a worktree's), branch, where, machine; empty ones left out. */
+function labelParts(repo: string | null, branch: string | null, where: string | null = null, machine: string | null = null): LabelPart[] {
+	const parts: LabelPart[] = [];
+	for (const [text, kind] of [[repo, 'repo'], [branch, 'branch'], [where, 'where'], [machine, 'machine']] as const) {
+		if (text) {
+			parts.push({ text, kind });
+		}
+	}
+	return parts;
+}
+
 function cardView(c: Card, showMachine: boolean): CardView {
 	const g = c.git;
 	// A folder card says where its folder is.
 	const parent = !g && c.folder ? parentOf(c.folder) : null;
 	const where = parent === '/' ? null : parent;
-	const sub = [g && g.name !== c.name ? g.name : null, g?.branch, where, showMachine && c.machine ? c.machine : null]
-		.filter(Boolean).join(' · ');
+	const sub = labelParts(g && g.name !== c.name ? g.name : null, g?.branch ?? null, where, showMachine ? c.machine : null);
 	return {
 		key: c.key,
 		machine: c.machine,
@@ -330,4 +340,108 @@ export function buildBoxes(cards: readonly Card[], group: Grouping): BoxView[] {
 		kind: b.kind,
 		cards: b.cards.map((c) => cardView(c, group !== 'machine' && machines.size > 1)),
 	}));
+}
+
+/** A checkout found under a machine's /workspaces. */
+export interface Found {
+	folder: string;
+	/** A worktree's main checkout (from its `.git` file's gitdir); null for a main checkout. */
+	main: string | null;
+	/** Its HEAD's branch; `detached` (as cards say) when not on one; null when unread. */
+	branch: string | null;
+}
+
+/** The machines Not in use looks on: devc's containers and sandboxes. */
+export const discoverable = (machine: string): boolean => machine.startsWith('devc-');
+
+/**
+ * Lists checkouts under /workspaces, at most 3 deep (node_modules skipped), each with its HEAD:
+ * `d<TAB><.git><TAB><TAB><HEAD>` for a main checkout, `f<TAB><.git><TAB><gitdir><TAB><HEAD>` for a
+ * worktree (a relative gitdir is from the worktree's folder). POSIX sh and find.
+ */
+export const DISCOVER_SCRIPT = `find /workspaces -maxdepth 3 \\( -name node_modules -prune \\) -o \\( -name .git -prune -print \\) 2>/dev/null |
+while IFS= read -r p; do
+  h=
+  if [ -d "$p" ]; then IFS= read -r h < "$p/HEAD"; printf 'd\\t%s\\t\\t%s\\n' "$p" "$h"
+  elif [ -f "$p" ]; then
+    IFS= read -r l < "$p"; g=\${l#gitdir: }
+    h=$(cd "\${p%/.git}" && IFS= read -r x < "$g/HEAD" && printf '%s' "$x")
+    printf 'f\\t%s\\t%s\\t%s\\n' "$p" "$g" "$h"
+  fi
+done 2>/dev/null`;
+
+/** `rel` from `base` (both POSIX; an absolute `rel` as is), `.` and `..` resolved. */
+export function resolvePath(base: string, rel: string): string {
+	const parts: string[] = [];
+	for (const p of (rel.startsWith('/') ? rel : `${base}/${rel}`).split('/')) {
+		if (p === '..') {
+			parts.pop();
+		} else if (p && p !== '.') {
+			parts.push(p);
+		}
+	}
+	return `/${parts.join('/')}`;
+}
+
+/** A HEAD file's line: its branch, `detached` for a commit, null when empty. */
+export function headBranch(head: string | undefined): string | null {
+	const h = head?.trim();
+	if (!h) {
+		return null;
+	}
+	return h.startsWith('ref: refs/heads/') ? h.slice(16) : h.startsWith('ref: ') ? h.slice(5) : 'detached';
+}
+
+/** {@link DISCOVER_SCRIPT}'s output. */
+export function parseFound(out: string): Found[] {
+	const found: Found[] = [];
+	for (const line of out.split('\n')) {
+		const [kind, git, gitdir, head] = line.split('\t');
+		if (!git?.endsWith('/.git') || (kind !== 'd' && kind !== 'f')) {
+			continue;
+		}
+		const folder = git.slice(0, -5);
+		const dir = kind === 'f' && gitdir ? resolvePath(folder, gitdir) : '';
+		const at = dir.indexOf('/.git/worktrees/');
+		found.push({ folder, main: at > 0 ? dir.slice(0, at) : null, branch: headBranch(head) });
+	}
+	return found;
+}
+
+/**
+ * Not in use on each machine: the found checkouts no card is for, as flat as In use's cards and
+ * labeled as they are (folder, then a worktree's repo and the branch), by folder name.
+ */
+export function idleRepos(found: ReadonlyMap<string, readonly Found[]>, cards: readonly Card[], machines?: ReadonlySet<string>): IdleView[] {
+	const out: IdleView[] = [];
+	for (const [machine, list] of [...found].sort(([a], [b]) => a.localeCompare(b))) {
+		if (machines && !machines.has(machine)) {
+			continue;
+		}
+		const used = new Set(cards.filter((c) => c.machine === machine && c.folder).map((c) => c.folder!));
+		const items = list.filter((f) => !used.has(f.folder)).map((f) => {
+			const name = basename(f.folder);
+			const repo = f.main ? basename(f.main) : null;
+			return { name, folder: f.folder, sub: labelParts(repo !== name ? repo : null, f.branch), primary: f.main === null };
+		}).sort((a, b) => a.name.localeCompare(b.name) || a.folder.localeCompare(b.folder));
+		if (items.length) {
+			out.push({ machine, items });
+		}
+	}
+	return out;
+}
+
+/**
+ * Files' places on This computer: the folders of its cards that have terminals, a folder inside
+ * another one listed left out (its tree is under that one), by path.
+ */
+export function sessionFolders(cards: readonly Card[]): string[] {
+	const folders = [...new Set(cards.filter((c) => c.machine === null && c.folder && c.rows.length).map((c) => c.folder!.replace(/\/+$/, '') || '/'))].sort();
+	return folders.filter((f) => !folders.some((o) => o !== f && isWithin(f, o)));
+}
+
+/** `path` with the home folder written `~`. */
+export function tildePath(path: string, home: string): string {
+	const h = home.replace(/\/+$/, '');
+	return h && isWithin(path, h) ? `~${path.slice(h.length)}` : path;
 }

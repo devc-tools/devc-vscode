@@ -172,12 +172,12 @@
         },
         {
           "command": "devcSidebar.files.newFile",
-          "when": "view == devcSidebar.files && devcSidebar.hasFilesTarget",
+          "when": "view == devcSidebar.files && devcSidebar.hasFilesTarget && !devcSidebar.filesPlaces",
           "group": "navigation@2"
         },
         {
           "command": "devcSidebar.files.newFolder",
-          "when": "view == devcSidebar.files && devcSidebar.hasFilesTarget",
+          "when": "view == devcSidebar.files && devcSidebar.hasFilesTarget && !devcSidebar.filesPlaces",
           "group": "navigation@3"
         },
         {
@@ -187,7 +187,7 @@
         },
         {
           "command": "devcSidebar.files.copyPath",
-          "when": "view == devcSidebar.files && devcSidebar.hasFilesTarget",
+          "when": "view == devcSidebar.files && devcSidebar.hasFilesTarget && !devcSidebar.filesPlaces",
           "group": "1_folder@1"
         },
         {
@@ -197,34 +197,34 @@
         },
         {
           "command": "devcSidebar.files.newTerminal",
-          "when": "view == devcSidebar.files && devcSidebar.hasFilesTarget",
+          "when": "view == devcSidebar.files && devcSidebar.hasFilesTarget && !devcSidebar.filesPlaces",
           "group": "0_terminal@1"
         }
       ],
       "view/item/context": [
         {
           "command": "devcSidebar.files.newTerminal",
-          "when": "view == devcSidebar.files && viewItem == dir",
+          "when": "view == devcSidebar.files && viewItem =~ /^(dir|place)$/",
           "group": "inline"
         },
         {
           "command": "devcSidebar.files.newTerminal",
-          "when": "view == devcSidebar.files && viewItem =~ /^(dir|file)$/",
+          "when": "view == devcSidebar.files && viewItem =~ /^(dir|file|place)$/",
           "group": "0_terminal@1"
         },
         {
           "command": "devcSidebar.files.newFile",
-          "when": "view == devcSidebar.files && viewItem == dir",
+          "when": "view == devcSidebar.files && viewItem =~ /^(dir|place)$/",
           "group": "1_new@1"
         },
         {
           "command": "devcSidebar.files.newFolder",
-          "when": "view == devcSidebar.files && viewItem == dir",
+          "when": "view == devcSidebar.files && viewItem =~ /^(dir|place)$/",
           "group": "1_new@2"
         },
         {
           "command": "devcSidebar.files.copyPath",
-          "when": "view == devcSidebar.files && viewItem =~ /^(dir|file)$/",
+          "when": "view == devcSidebar.files && viewItem =~ /^(dir|file|place)$/",
           "group": "2_copy@1"
         },
         {
@@ -319,6 +319,15 @@
           ],
           "default": "editor",
           "markdownDescription": "Where a clicked terminal opens. A terminal already open stays where it is."
+        },
+        "devcSidebar.windowTitle": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null,
+          "scope": "window",
+          "markdownDescription": "The window title while the card in front is known: the one whose terminal is focused (an editor tab or the panel's), or the one whose folder holds the active tab's file. `${folder}` is the card's folder name, `${branch}` its branch (the folder name off a branch or outside git), `${project}` the repo's name (a worktree's main checkout), `${machine}` its machine (empty on this computer) and `${title}` the title the terminal's program sets (what an agent is doing), empty when it only repeats the folder or program, and for a file. Put `${separator}` around them so the separator is dropped while they are empty. Anything else, such as `${rootNameShort}`, is one of `#window.title#`'s own variables. Applies to a `.code-workspace` (saved or untitled), and to a window opened on a folder when this is set in that folder's `.vscode/settings.json` (set only in user settings, it leaves folder windows alone): that window's own `window.title` setting is rewritten, in the same file, as the card in front changes; a title set by hand is restored when no card is. Off (`null`) by default; set it, for example to `${branch}${separator}${machine} (${rootNameShort})`, to turn it on."
         }
       }
     },
@@ -359,7 +368,7 @@
     "build": "npm run compile && npm run bundle",
     "watch": "tsc -watch -p ./",
     "lint": "eslint src",
-    "unit": "mocha --ui tdd out/test/model.test.js out/test/git.test.js out/test/hc.test.js out/test/hcFiles.test.js",
+    "unit": "mocha --ui tdd out/test/model.test.js out/test/title.test.js out/test/git.test.js out/test/hc.test.js out/test/hcFiles.test.js",
     "pretest": "npm run build && npm run lint",
     "test": "vscode-test",
     "package:dev": "vsce package --no-dependencies -o devc-sidebar-vscode-dev.vsix && code --install-extension devc-sidebar-vscode-dev.vsix"

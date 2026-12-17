@@ -16,6 +16,13 @@
 - Files: New Terminal Here on a folder: a shell there on the card's machine (a sandbox's, in the sandbox).
 - Split Right / Split Down (Same Folder) in an editor terminal's context menu, Split (Same Folder) in the panel's: a new shell where that terminal's program is.
 - VS Code's own editor split of a sidebar terminal opens a new shell in the same folder, not a second view of the same agent.
+- This computer is always its own section, whatever the grouping, with its own This workspace toggle (the header's is for machines).
+- Not in use: a devc machine's repos and worktrees under /workspaces with no terminal, folded in its box, as empty cards labeled like In use's; + for a shell there.
+- Window title (`devcSidebar.windowTitle`, off by default; `.code-workspace`s, saved or untitled, and folder windows whose `.vscode/settings.json` sets it): follows the card in front, its focused terminal or the active tab's file, with `${folder}`, `${branch}`, `${project}`, `${machine}` and `${title}`.
+- A card's branch has a branch icon in front of it.
+- New editor terminals open in the tab group last active, even when an editor window on another monitor was used before.
+- Clicking an empty card no longer starts a shell (its + does); it only makes the card active.
+- Files: Focused replaces /workspaces: a machine's ~, /host and /workspaces (those there), or this computer's folders with terminals, each its own tree. The radio's tooltips say Active, Focused and Root; the view's title no longer repeats where it starts or that it's pinned.
 - New worktree on a main checkout's card: `git worktree add` into `<checkout>.worktrees/<branch>` on its machine, then a shell there.
 - Show Files is gone from cards: Files follows the card clicked.
 

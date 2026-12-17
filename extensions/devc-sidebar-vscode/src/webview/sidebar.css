@@ -283,6 +283,34 @@ body {
 	text-overflow: ellipsis;
 	font-weight: 400;
 	color: var(--muted);
+	display: inline-flex;
+	align-items: baseline;
+}
+
+.card-head .sub > .part + .part::before {
+	content: '·';
+	margin: 0 0.35em;
+}
+
+.card-head .sub > .part {
+	white-space: nowrap;
+}
+
+.card-head .sub > .part:last-child {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.branch-icon {
+	width: 12px;
+	height: 12px;
+	margin-right: 2px;
+	vertical-align: -1px;
+}
+
+.card.idle-card .card-head {
+	cursor: default;
 }
 
 .card-head.idle .name {
@@ -393,4 +421,36 @@ svg.agent { fill: currentColor; }
 	white-space: pre-line;
 	overflow-wrap: anywhere;
 	pointer-events: none;
+}
+
+/* Not in use: a machine's checkouts with no terminal, folded. */
+.idle-head {
+	min-height: 22px;
+	color: var(--muted);
+}
+
+.idle-head:hover {
+	background: var(--hover);
+}
+
+.idle-head .chevron {
+	width: 12px;
+	height: 12px;
+	transition: transform 0.1s;
+}
+
+.idle-head[aria-expanded='true'] .chevron {
+	transform: rotate(90deg);
+}
+
+.idle-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 2px 0 2px 6px;
+}
+
+/* This computer's heading carries its own scope toggle. */
+.host-head .scope {
+	flex: none;
 }

@@ -1,6 +1,9 @@
 import * as assert from 'node:assert';
 import type { HcTerminal } from '../hc';
-import { buildBoxes, buildCards, folderKey, type GitInfo, machineOf, parentOf, parseSandboxes, relatedToWorkspace, toRow, workspaceSandboxMachines } from '../model';
+import { buildBoxes, buildCards, discoverable, type Found, folderKey, type GitInfo, headBranch, idleRepos, machineOf, parentOf, parseFound, parseSandboxes, relatedToWorkspace, sessionFolders, tildePath, toRow, workspaceSandboxMachines } from '../model';
+import type { LabelPart } from '../protocol';
+
+const subText = (sub: readonly LabelPart[] | undefined): string => (sub ?? []).map((p) => p.text).join(' · ');
 
 function term(address: string, extra: Partial<HcTerminal> = {}): HcTerminal {
 	return {
@@ -60,8 +63,8 @@ suite('model', () => {
 		assert.strictEqual(cards[5].folder, null);
 		const view = buildBoxes(cards, 'none')[0].cards;
 		// The parent is left out when it's only /.
-		assert.strictEqual(view[3].sub, '');
-		assert.strictEqual(view[4].sub, 'm');
+		assert.strictEqual(subText(view[3].sub), '');
+		assert.deepStrictEqual(view[4].sub, [{ text: 'm', kind: 'machine' }]);
 		assert.deepStrictEqual(buildBoxes(cards, 'repo').map((b) => b.name), ['b', 'a', 'c', 'Folders', 'Folders · m']);
 	});
 
@@ -88,10 +91,10 @@ suite('model', () => {
 		assert.deepStrictEqual(byMachine.map((b) => [b.name, b.kind]), [['m', 'machine'], ['This computer', 'host']]);
 		const byRepo = buildBoxes(cards, 'repo');
 		assert.deepStrictEqual(byRepo.map((b) => [b.name, b.cards.map((c) => c.name)]), [['a', ['a', 'a-wt']], ['b', ['b']]]);
-		assert.strictEqual(byRepo[0].cards[1].sub, 'a · feature');
+		assert.deepStrictEqual(byRepo[0].cards[1].sub, [{ text: 'a', kind: 'repo' }, { text: 'feature', kind: 'branch' }]);
 		const list = buildBoxes(cards, 'none');
 		assert.strictEqual(list.length, 1);
-		assert.strictEqual(list[0].cards.find((c) => c.name === 'b')?.sub, 'main · m');
+		assert.strictEqual(subText(list[0].cards.find((c) => c.name === 'b')?.sub), 'main · m');
 		assert.deepStrictEqual(list[0].cards[0].top, { status: 'done', count: 1 });
 	});
 
@@ -168,5 +171,68 @@ suite('model', () => {
 		assert.deepStrictEqual(related.map((c) => [c.machine, c.name]).sort(), [
 			['devc-sbx-sbx-dh', 'dev'], ['devc-sbx-sbx-dh', 'app'], [null, 'sbx-dh'],
 		].sort());
+	});
+
+	test('parseFound: main checkouts and worktrees (by their gitdir) with their branch; other lines dropped', () => {
+		const out = [
+			'd\t/workspaces/app/.git\t\tref: refs/heads/main',
+			'f\t/workspaces/app.worktrees/fix/.git\t/workspaces/app/.git/worktrees/fix\tref: refs/heads/fix/x',
+			'f\t/workspaces/app.worktrees/rel/.git\t../../app/.git/worktrees/rel\t0123abcd',
+			'f\t/workspaces/odd/.git\t/somewhere/else\t',
+			'x\t/workspaces/nope/.git',
+			'',
+		].join('\n');
+		assert.deepStrictEqual(parseFound(out), [
+			{ folder: '/workspaces/app', main: null, branch: 'main' },
+			{ folder: '/workspaces/app.worktrees/fix', main: '/workspaces/app', branch: 'fix/x' },
+			{ folder: '/workspaces/app.worktrees/rel', main: '/workspaces/app', branch: 'detached' },
+			{ folder: '/workspaces/odd', main: null, branch: null },
+		]);
+		assert.strictEqual(headBranch(undefined), null);
+	});
+
+	test('idleRepos: checkouts with no card, flat, labeled as cards are, by machine and name', () => {
+		const found = new Map<string, Found[]>([
+			['devc-b', [{ folder: '/workspaces/z', main: null, branch: 'main' }]],
+			['devc-a', [
+				{ folder: '/workspaces/app', main: null, branch: 'main' },
+				{ folder: '/workspaces/app.worktrees/b', main: '/workspaces/app', branch: 'b' },
+				{ folder: '/workspaces/app.worktrees/a', main: '/workspaces/app', branch: null },
+				{ folder: '/workspaces/lib', main: null, branch: 'dev' },
+				{ folder: '/workspaces/used', main: null, branch: 'main' },
+			]],
+		]);
+		const cards = buildCards([term('devc-a/t1', { cwd: '/workspaces/app' }), term('devc-a/t2', { cwd: '/workspaces/used' })].map(toRow), new Map([
+			[folderKey('devc-a', '/workspaces/app'), git('devc-a', '/workspaces/app')],
+			[folderKey('devc-a', '/workspaces/used'), git('devc-a', '/workspaces/used')],
+		]));
+		const idle = idleRepos(found, cards);
+		assert.deepStrictEqual(idle.map((i) => [i.machine, i.items.length]), [['devc-a', 3], ['devc-b', 1]]);
+		assert.deepStrictEqual(idle[0].items, [
+			{ name: 'a', folder: '/workspaces/app.worktrees/a', sub: [{ text: 'app', kind: 'repo' }], primary: false },
+			{ name: 'b', folder: '/workspaces/app.worktrees/b', sub: [{ text: 'app', kind: 'repo' }, { text: 'b', kind: 'branch' }], primary: false },
+			{ name: 'lib', folder: '/workspaces/lib', sub: [{ text: 'dev', kind: 'branch' }], primary: true },
+		]);
+		assert.deepStrictEqual(idleRepos(found, cards, new Set(['devc-b'])).map((i) => i.machine), ['devc-b']);
+		assert.ok(discoverable('devc-sbx-x') && !discoverable('vps'));
+	});
+
+	test('sessionFolders: this computer\'s folders with terminals, nested ones left out', () => {
+		const rows = [
+			term('t1', { cwd: '/Users/me/app' }),
+			term('t2', { cwd: '/Users/me/app/sub' }),
+			term('t3', { cwd: '/Users/me/app.worktrees/x' }),
+			term('m/t1', { cwd: '/workspaces/z' }),
+		].map(toRow);
+		const cards = buildCards(rows, new Map([
+			[folderKey(null, '/Users/me/app'), git(null, '/Users/me/app')],
+			[folderKey(null, '/Users/me/app/sub'), null],
+			[folderKey(null, '/Users/me/app.worktrees/x'), git(null, '/Users/me/app.worktrees/x')],
+			[folderKey('m', '/workspaces/z'), git('m', '/workspaces/z')],
+		]));
+		assert.deepStrictEqual(sessionFolders(cards), ['/Users/me/app', '/Users/me/app.worktrees/x']);
+		assert.strictEqual(tildePath('/Users/me/app', '/Users/me/'), '~/app');
+		assert.strictEqual(tildePath('/Users/me', '/Users/me'), '~');
+		assert.strictEqual(tildePath('/Users/meow', '/Users/me'), '/Users/meow');
 	});
 });

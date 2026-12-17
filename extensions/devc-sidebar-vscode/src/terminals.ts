@@ -87,7 +87,9 @@ export class AttachTerminals implements vscode.Disposable {
 				isTransient: true,
 				location: place ?? (vscode.workspace.getConfiguration('devcSidebar').get<string>('terminalLocation') === 'panel'
 					? vscode.TerminalLocation.Panel
-					: vscode.TerminalLocation.Editor),
+					// The tab group last active, by number: left to VS Code (`Editor`), a new terminal can
+					// land in an editor window on another monitor after focus came back to the main one.
+					: { viewColumn: vscode.window.tabGroups.activeTabGroup.viewColumn }),
 			});
 			this.open.set(address, term);
 		}
