@@ -91,7 +91,8 @@ suite('model', () => {
 		assert.deepStrictEqual(byMachine.map((b) => [b.name, b.kind]), [['m', 'machine'], ['This computer', 'host']]);
 		const byRepo = buildBoxes(cards, 'repo');
 		assert.deepStrictEqual(byRepo.map((b) => [b.name, b.cards.map((c) => c.name)]), [['a', ['a', 'a-wt']], ['b', ['b']]]);
-		assert.deepStrictEqual(byRepo[0].cards[1].sub, [{ text: 'a', kind: 'repo' }, { text: 'feature', kind: 'branch' }]);
+		assert.deepStrictEqual(byRepo[0].cards[1].sub, [{ text: 'feature', kind: 'branch' }], 'the repo box names the repo');
+		assert.deepStrictEqual(buildBoxes(cards, 'none')[0].cards.find((c) => c.name === byRepo[0].cards[1].name)?.sub[0], { text: 'a', kind: 'repo' });
 		const list = buildBoxes(cards, 'none');
 		assert.strictEqual(list.length, 1);
 		assert.strictEqual(subText(list[0].cards.find((c) => c.name === 'b')?.sub), 'main · m');

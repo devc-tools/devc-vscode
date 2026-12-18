@@ -1,5 +1,6 @@
 // herdr-core terminals in VS Code, in an editor tab or the terminal panel (`devcSidebar.terminalLocation`):
 // `hc attach <address>`, one per address, reused while open (ctrl+\ detaches; closing the VS Code terminal leaves the herdr-core one running).
+// Not transient: VS Code keeps them, where they were, over a reload or restart, running `hc attach` again.
 
 import * as vscode from 'vscode';
 import type { HcClient } from './hc';
@@ -84,7 +85,6 @@ export class AttachTerminals implements vscode.Disposable {
 				shellPath: this.hcPath(),
 				shellArgs: ['attach', address],
 				iconPath: new vscode.ThemeIcon(machine ? 'vm' : 'terminal'),
-				isTransient: true,
 				location: place ?? (vscode.workspace.getConfiguration('devcSidebar').get<string>('terminalLocation') === 'panel'
 					? vscode.TerminalLocation.Panel
 					// The tab group last active, by number: left to VS Code (`Editor`), a new terminal can

@@ -18,6 +18,9 @@
 - VS Code's own editor split of a sidebar terminal opens a new shell in the same folder, not a second view of the same agent.
 - This computer is always its own section, whatever the grouping, with its own This workspace toggle (the header's is for machines).
 - Not in use: a devc machine's repos and worktrees under /workspaces with no terminal, folded in its box, as empty cards labeled like In use's; + for a shell there.
+- Less text on cards: no agent status counts (the rows show them), no repo in By repo's boxes, and a folder named for its branch shows only the branch icon and name. By repo's box icon is a folder with a branch inside, no longer the same as the branch icon.
+- Not in use is a folded section of its own at the bottom, above This computer and drawn like it, in every grouping (a group per machine when there are several).
+- Terminals come back over a reload or restart of VS Code, where they were (they were transient).
 - Window title (`devcSidebar.windowTitle`, off by default; `.code-workspace`s, saved or untitled, and folder windows whose `.vscode/settings.json` sets it): follows the card in front, its focused terminal or the active tab's file, with `${folder}`, `${branch}`, `${project}`, `${machine}` and `${title}`.
 - A card's branch has a branch icon in front of it.
 - New editor terminals open in the tab group last active, even when an editor window on another monitor was used before.

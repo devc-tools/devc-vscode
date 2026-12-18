@@ -292,12 +292,13 @@ function labelParts(repo: string | null, branch: string | null, where: string | 
 	return parts;
 }
 
-function cardView(c: Card, showMachine: boolean): CardView {
+/** `inRepoBox`: the card sits in its repo's box, which already names the repo. */
+function cardView(c: Card, showMachine: boolean, inRepoBox = false): CardView {
 	const g = c.git;
 	// A folder card says where its folder is.
 	const parent = !g && c.folder ? parentOf(c.folder) : null;
 	const where = parent === '/' ? null : parent;
-	const sub = labelParts(g && g.name !== c.name ? g.name : null, g?.branch ?? null, where, showMachine ? c.machine : null);
+	const sub = labelParts(g && !inRepoBox && g.name !== c.name ? g.name : null, g?.branch ?? null, where, showMachine ? c.machine : null);
 	return {
 		key: c.key,
 		machine: c.machine,
@@ -338,7 +339,7 @@ export function buildBoxes(cards: readonly Card[], group: Grouping): BoxView[] {
 		key: b.key,
 		name: b.name,
 		kind: b.kind,
-		cards: b.cards.map((c) => cardView(c, group !== 'machine' && machines.size > 1)),
+		cards: b.cards.map((c) => cardView(c, group !== 'machine' && machines.size > 1, b.kind === 'repo')),
 	}));
 }
 

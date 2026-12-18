@@ -5,7 +5,8 @@ shows every live [herdr-core](https://herdr.dev) terminal on this computer and o
 its `hc` has added (devc-sbx sandboxes, devc containers, SSH hosts), as a card per repo checkout.
 
 - **A card** is a repo or worktree folder on one machine: its name, the repo it belongs to (for a
-  worktree), its branch (after a branch icon), its machine (when the grouping mixes machines), and the git mark as devc
+  worktree, left out in By repo's box for it), its branch (after a branch icon; a folder named for
+  its branch shows only the branch), its machine (when the grouping mixes machines), and the git mark as devc
   web draws it: **● N** changes to commit, **↑N** to push, **↓N** to pull. Terminals outside any
   repo get a **folder card** per working folder and machine (dashed, with the folder's parent
   where a repo card shows its branch); By repo boxes them as **Folders**, per machine. A
@@ -31,17 +32,19 @@ its `hc` has added (devc-sbx sandboxes, devc containers, SSH hosts), as a card p
   brings every card on that sandbox's machine (`devc-sbx-<name>`); a single repo under the home's
   `mount/` does not, and matches by remote as above. Kept per window.
 - **Workspace repos with no terminal** show as an empty card; its **+** starts a shell there.
-- **Not in use** (folded, per machine): the repos and worktrees under a devc machine's
+- **Not in use** (a folded section at the bottom, above This computer): the repos and worktrees under a devc machine's
   (`devc-*`) `/workspaces`, at most 3 deep, that have no card, each as an empty card labeled as an
   In use card is (its folder, a worktree's repo, its branch), in one flat list by name. Its **+**
-  starts a shell there, which makes it a card; a main checkout also offers New worktree. By
-  machine puts it in the machine's box; other groupings, in a box of its own. Found with `find`
+  starts a shell there, which makes it a card; a main checkout also offers New worktree. With
+  more than one machine, a group per machine. Found with `find`
   on the machine when it connects, then every 5 minutes while the view shows, and on
   Refresh. This workspace keeps only the workspace's sandboxes'.
 
 Click a row to attach to its terminal in an editor tab (`devcSidebar.terminalLocation`: `panel`
 for the terminal panel) (`hc attach`; ctrl+\ detaches,
-and closing the VS Code terminal leaves the herdr-core terminal running). Click a card's heading
+and closing the VS Code terminal leaves the herdr-core terminal running). VS Code keeps these
+terminals where they were, in the panel or an editor group, over a reload or restart, and attaches
+again (as its other terminals, with `terminal.integrated.enablePersistentSessions`). Click a card's heading
 for its most urgent row. Hover a card for **+** (a new shell in its folder, on its machine), a row
 for a trash can (end it, after asking: its program stops, unlike closing the VS Code terminal).
 

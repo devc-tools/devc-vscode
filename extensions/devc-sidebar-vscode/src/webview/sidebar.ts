@@ -1,6 +1,6 @@
 // The Repos page: devc web's In use cards, drawn from the ViewState the extension sends. A header
 // with the grouping toggle (List / By machine / By repo), then boxes of repo cards. A card's head
-// (name, worktree's repo · branch · machine, git mark, agent summary) opens its most urgent row
+// (name, worktree's repo · branch · machine, git mark) opens its most urgent row
 // (an empty card only becomes active); a row opens its terminal. Hovered, a card offers + (new terminal there) and, on a main checkout, a
 // new worktree; a row a
 // trash can (end it). Under the header, the Files radio: where the Files view starts. The active
@@ -32,6 +32,8 @@ const ICONS: Record<string, string[]> = {
 	worktree: ['M5 3.5v9M5 10c0-2.5 5-2 5-4.5M10 2.5v3M8.5 4h3M6.5 12.5a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0'],
 	trash: ['M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5M7 7v3.5M9 7v3.5'],
 	chevron: ['M6 4l4 4-4 4'],
+	// By repo's box: a folder with a branch inside, unlike the cards' branch icon.
+	repoBox: ['M2.5 4.5a1 1 0 0 1 1-1h3l1.5 1.5h4.5a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z', 'M6.5 7.2v3.3M6.5 10.3c0-1.6 3-1.3 3-2.8'],
 	folder: ['M2.5 4.5a1 1 0 0 1 1-1h3l1.5 1.5h4.5a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z'],
 	files: ['M2.5 4.5a1 1 0 0 1 1-1h3l1.5 1.5h4.5a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1zM5.5 8.5h5M5.5 10.5h3'],
 };
@@ -161,8 +163,15 @@ function rowEl(r: RowView): HTMLElement {
 	return el;
 }
 
-/** A card's name, then its label's parts (repo · branch · where · machine), the branch with its icon. */
+/**
+ * A card's name, then its label's parts (repo · branch · where · machine), the branch with its icon.
+ * A folder named for its branch shows the branch alone, as the name.
+ */
 function cardLabel(name: string, sub: readonly LabelPart[]): HTMLElement {
+	const named = sub.find((p) => p.kind === 'branch' && p.text === name);
+	if (named) {
+		sub = sub.filter((p) => p !== named);
+	}
 	const parts: Child[] = [];
 	for (const p of sub) {
 		parts.push(p.kind === 'branch'
@@ -170,7 +179,7 @@ function cardLabel(name: string, sub: readonly LabelPart[]): HTMLElement {
 			: h('span', { class: `part ${p.kind}` }, p.text));
 	}
 	return h('span', { class: 'label' },
-		h('span', { class: 'name' }, name),
+		named ? h('span', { class: 'name branch' }, icon('branch', 'icon branch-icon'), name) : h('span', { class: 'name' }, name),
 		parts.length ? h('span', { class: 'sub' }, ...parts) : null);
 }
 
@@ -180,7 +189,6 @@ function cardEl(c: CardView, active: boolean): HTMLElement {
 	const tip = empty ? `${c.folder}\nNo terminals` : c.git ? c.folder ?? '' : `${c.folder ?? 'Terminals with no folder'}\nNot in a git repo`;
 	const head = h('div', { class: `row card-head${idle ? ' idle' : ''}`, role: 'button', tabindex: '0', title: tip },
 		cardLabel(c.name, c.sub),
-		c.top && c.top.status !== 'idle' ? h('span', { class: `badge ${c.top.status}`, title: `${c.top.count} ${STATUS_LABEL[c.top.status]}` }, String(c.top.count)) : null,
 		gitMark(c.git),
 		c.git?.primary ? iconButton('worktree', `New worktree of ${c.name}`, () => send({ type: 'newWorktree', key: c.key })) : null,
 		iconButton('plus', c.folder ? `New terminal in ${c.name}` : 'New terminal', () => send({ type: 'newTerminal', key: c.key })));
@@ -204,7 +212,7 @@ function boxEl(b: BoxView, folded: boolean, away: string | undefined, s: ViewSta
 	if (b.name === null) {
 		return h('div', { class: 'box plain' }, ...cards());
 	}
-	const kindIcon = b.kind === 'host' ? 'host' : b.kind === 'repo' ? 'repo' : b.kind === 'other' ? 'folder' : 'machine';
+	const kindIcon = b.kind === 'host' ? 'host' : b.kind === 'repo' ? 'repoBox' : b.kind === 'other' ? 'folder' : 'machine';
 	const head = h('div', { class: 'row box-head', role: 'button', tabindex: '0', 'aria-expanded': String(!folded), title: away ? `${b.name}: ${away}` : b.name },
 		icon('chevron', 'icon chevron'),
 		icon(kindIcon),
@@ -231,24 +239,61 @@ function idleCard(machine: string, it: IdleItemView): HTMLElement {
 	return h('section', { class: 'card empty-card idle-card' }, head);
 }
 
-/** Not in use: a machine's checkouts under /workspaces with no card, folded until opened. */
-function idleEl(v: IdleView, open: boolean, withMachine: boolean): HTMLElement {
-	const label = withMachine ? `Not in use · ${v.machine}` : 'Not in use';
-	const head = h('div', { class: 'row idle-head', role: 'button', tabindex: '0', 'aria-expanded': String(open), title: `Repos and worktrees under /workspaces on ${v.machine} with no terminals` },
+/** The keys Not in use folds by: the section (open when listed in idleOpen) and a machine's group in it. */
+const IDLE_KEY = '*';
+const idleGroupKey = (machine: string): string => `idle:${machine}`;
+
+/** An accordion heading as This computer's: chevron, icon, label, count, then any extra. */
+function sectionHead(key: string, open: boolean, iconName: string, label: string, tip: string, count: number, onToggle: () => void, cls = '', extra: Child = null): HTMLElement {
+	const head = h('div', { class: `row box-head ${cls}`.trim(), role: 'button', tabindex: '0', 'aria-expanded': String(open), title: tip },
 		icon('chevron', 'icon chevron'),
+		icon(iconName),
 		h('span', { class: 'label' }, label),
-		h('span', { class: 'trail' }, String(v.items.length)));
-	head.dataset.focusKey = `idle:${v.machine}`;
-	const toggle = () => send({ type: 'toggleIdle', machine: v.machine });
-	head.addEventListener('click', toggle);
+		h('span', { class: 'trail' }, String(count)),
+		extra);
+	head.dataset.focusKey = key;
+	head.addEventListener('click', onToggle);
 	head.addEventListener('keydown', (e) => {
-		if (e.key === 'Enter' || e.key === ' ') {
+		if (e.target === head && (e.key === 'Enter' || e.key === ' ')) {
 			e.preventDefault();
-			toggle();
+			onToggle();
 		}
 	});
-	const list = open ? h('div', { class: 'idle-list' }, ...v.items.map((it) => idleCard(v.machine, it))) : null;
-	return h('div', { class: 'idle' }, head, list);
+	return head;
+}
+
+/**
+ * Not in use: devc machines' checkouts under /workspaces with no card, a section of its own above
+ * This computer, folded until opened. More than one machine: a group per machine, open by default.
+ */
+function idleSectionEl(s: ViewState): HTMLElement | null {
+	const machines = s.idle.filter((v) => v.items.length);
+	if (!machines.length) {
+		return null;
+	}
+	const open = s.idleOpen.includes(IDLE_KEY);
+	const count = machines.reduce((n, v) => n + v.items.length, 0);
+	const one = machines.length === 1 ? machines[0].machine : null;
+	const head = sectionHead(`idle:${IDLE_KEY}`, open, 'workspaces', one ? `Not in use · ${one}` : 'Not in use',
+		'Repos and worktrees under /workspaces with no terminals', count,
+		() => send({ type: 'toggleIdle', machine: IDLE_KEY }), 'host-head');
+	let body: HTMLElement | null = null;
+	if (open) {
+		const list = (v: IdleView) => h('div', { class: 'box-cards' }, ...v.items.map((it) => idleCard(v.machine, it)));
+		if (one) {
+			body = list(machines[0]);
+		} else {
+			const folds = new Set(s.folded);
+			body = h('div', { class: 'box-cards' }, ...machines.map((v) => {
+				const key = idleGroupKey(v.machine);
+				const folded = folds.has(key);
+				const group = sectionHead(key, !folded, 'machine', v.machine, `${v.machine}: repos and worktrees under /workspaces with no terminals`, v.items.length,
+					() => send({ type: 'toggleBox', key }));
+				return h('div', { class: `box${folded ? ' folded' : ''}` }, group, folded ? null : list(v));
+			}));
+		}
+	}
+	return h('div', { class: `box host${open ? '' : ' folded'}` }, head, body);
 }
 
 /** This computer: always its own section, with its own This workspace toggle. */
@@ -261,20 +306,8 @@ function hostEl(s: ViewState, folded: boolean): HTMLElement {
 		send({ type: 'setHostScope', scope: workspace ? 'all' : 'workspace' });
 	});
 	const count = s.host.reduce((n, b) => n + b.cards.length, 0);
-	const head = h('div', { class: 'row box-head host-head', role: 'button', tabindex: '0', 'aria-expanded': String(!folded), title: 'This computer' },
-		icon('chevron', 'icon chevron'),
-		icon('host'),
-		h('span', { class: 'label' }, workspace ? 'This computer · this workspace' : 'This computer'),
-		h('span', { class: 'trail' }, String(count)),
-		toggle);
-	head.dataset.focusKey = HOST_KEY;
-	head.addEventListener('click', () => send({ type: 'toggleBox', key: HOST_KEY }));
-	head.addEventListener('keydown', (e) => {
-		if (e.target === head && (e.key === 'Enter' || e.key === ' ')) {
-			e.preventDefault();
-			send({ type: 'toggleBox', key: HOST_KEY });
-		}
-	});
+	const head = sectionHead(HOST_KEY, !folded, 'host', workspace ? 'This computer · this workspace' : 'This computer', 'This computer', count,
+		() => send({ type: 'toggleBox', key: HOST_KEY }), 'host-head', toggle);
 	const folds = new Set(s.folded);
 	const boxes = s.host.filter((b) => b.cards.length);
 	const body = folded ? null : boxes.length
@@ -331,31 +364,12 @@ function render(): void {
 	app.append(header(state.group, state.scope, state.filesRoot));
 	const s = state;
 	const folded = new Set(s.folded);
-	const idleOpen = new Set(s.idleOpen);
-	// Machines scroll in the main pane; This computer is always its own section at the bottom, as
-	// tall as it needs (at most half), so host and sandbox cards never mix.
+	// Machines scroll in the main pane; Not in use, then This computer, are sections of their own at
+	// the bottom, each as tall as it needs (at most part of the view), so host and sandbox cards never mix.
 	const main = h('div', { class: 'pane main', 'data-pane': 'main' });
 	const bottom = h('div', { class: 'pane bottom', 'data-pane': 'bottom' });
-	const boxes = s.boxes.filter((b) => b.cards.length);
-	const idle = new Map(s.idle.map((v) => [v.machine, v]));
-	if (s.group === 'machine') {
-		// Not in use goes in its machine's box; a machine with none of its repos in use gets one.
-		for (const v of s.idle) {
-			if (!boxes.some((b) => b.kind === 'machine' && b.name === v.machine)) {
-				boxes.push({ key: `m:${v.machine}`, name: v.machine, kind: 'machine', cards: [] });
-			}
-		}
-		for (const b of boxes) {
-			const v = b.name ? idle.get(b.name) : undefined;
-			main.append(boxEl(b, folded.has(b.key), s.away[b.name ?? ''], s, v ? idleEl(v, idleOpen.has(v.machine), false) : null));
-		}
-	} else {
-		for (const b of boxes) {
-			main.append(boxEl(b, folded.has(b.key), undefined, s));
-		}
-		for (const v of s.idle) {
-			main.append(h('div', { class: 'box' }, idleEl(v, idleOpen.has(v.machine), true)));
-		}
+	for (const b of s.boxes.filter((x) => x.cards.length)) {
+		main.append(boxEl(b, folded.has(b.key), s.group === 'machine' ? s.away[b.name ?? ''] : undefined, s));
 	}
 	if (!main.childElementCount) {
 		main.append(h('div', { class: 'empty' }, s.scope === 'all'
@@ -363,7 +377,8 @@ function render(): void {
 			: "No repos on other machines related to this workspace."));
 	}
 	bottom.append(hostEl(s, folded.has(HOST_KEY)));
-	app.append(main, bottom);
+	const idle = idleSectionEl(s);
+	app.append(main, ...(idle ? [h('div', { class: 'pane bottom idle-pane', 'data-pane': 'idle' }, idle)] : []), bottom);
 	for (const [pane, top] of scrolled) {
 		const el = app.querySelector<HTMLElement>(`[data-pane="${pane}"]`);
 		if (el) {

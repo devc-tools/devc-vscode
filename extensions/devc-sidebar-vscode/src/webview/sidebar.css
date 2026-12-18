@@ -69,6 +69,10 @@ body {
 	border-top: 1px solid var(--card-border);
 }
 
+.pane.idle-pane {
+	max-height: 35%;
+}
+
 .pane.bottom > .box:last-child {
 	margin-bottom: 0;
 }
@@ -302,6 +306,10 @@ body {
 	text-overflow: ellipsis;
 }
 
+.card-head .name.branch {
+	white-space: nowrap;
+}
+
 .branch-icon {
 	width: 12px;
 	height: 12px;
@@ -333,20 +341,6 @@ body {
 .git-mark .changes { color: var(--changes); }
 .git-mark .ahead { color: var(--ahead); }
 .git-mark .behind { color: var(--behind); }
-
-.badge {
-	flex: none;
-	min-width: 16px;
-	padding: 0 4px;
-	border-radius: 8px;
-	text-align: center;
-	font-size: 0.85em;
-	color: var(--vscode-sideBar-background, #000);
-}
-
-.badge.blocked { background: var(--blocked); }
-.badge.done { background: var(--done); }
-.badge.working { background: var(--working); }
 
 /* A row's mark: the agent's own, a dot for agents without one, a terminal glyph for shells. */
 .mark {
@@ -421,33 +415,6 @@ svg.agent { fill: currentColor; }
 	white-space: pre-line;
 	overflow-wrap: anywhere;
 	pointer-events: none;
-}
-
-/* Not in use: a machine's checkouts with no terminal, folded. */
-.idle-head {
-	min-height: 22px;
-	color: var(--muted);
-}
-
-.idle-head:hover {
-	background: var(--hover);
-}
-
-.idle-head .chevron {
-	width: 12px;
-	height: 12px;
-	transition: transform 0.1s;
-}
-
-.idle-head[aria-expanded='true'] .chevron {
-	transform: rotate(90deg);
-}
-
-.idle-list {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	padding: 2px 0 2px 6px;
 }
 
 /* This computer's heading carries its own scope toggle. */
