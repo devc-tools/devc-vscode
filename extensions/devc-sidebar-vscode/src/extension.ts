@@ -5,7 +5,9 @@ import { delimiter, join } from 'node:path';
 import { registerFilesCommands } from './filesCommands';
 import { ChangePoller, FILES_SCHEME, HcFileSystemProvider } from './filesProvider';
 import { FilesView } from './filesView';
-import { HcClient, openHcConnect } from './hc';
+import { FrontCard } from './front';
+import { GIT_SCHEME, GitContent } from './gitActions';
+import { HcClient, HcPool, openHcConnect } from './hc';
 import { HcFiles } from './hcFiles';
 import type { Grouping, Scope } from './protocol';
 import { SidebarView } from './sidebarView';
@@ -33,21 +35,48 @@ export function activate(context: vscode.ExtensionContext): void {
 	const terminals = new AttachTerminals(hcPath, client);
 	let view: SidebarView | undefined;
 	let title: WindowTitle | undefined;
+	// Background `machine.exec`s (git, discovery) run side by side on connections of their own.
+	const execPool = new HcPool(() => openHcConnect(hcPath()), 4);
 	const store = new Store(client, openHcConnect(hcPath()), {
 		changed: () => {
 			view?.changed();
 			title?.changed();
 		},
 		health: (why) => view?.setError(why ? `herdr-core: ${why}` : null),
-	});
+	}, execPool);
 	view = new SidebarView(context.extensionUri, context.globalState, context.workspaceState, store, client, terminals);
 	const files = new FilesView(context.workspaceState, store, () => view?.push());
 	view.files = files;
 	const tree = vscode.window.createTreeView('devcSidebar.files', { treeDataProvider: files, showCollapseAll: true, canSelectMany: true });
 	files.attach(tree);
 	// The window title names the card in front (`devcSidebar.windowTitle`, saved workspaces only).
-	title = new WindowTitle(store, terminals, context.workspaceState);
+	// The card in front (focused terminal, or the active tab's file): outlined in Repos, named in the title.
+	const front = new FrontCard(store, terminals);
+	title = new WindowTitle(store, front, context.workspaceState);
+	let frontTimer: ReturnType<typeof setTimeout> | undefined;
+	const outlineFront = () => {
+		const s = front.source();
+		if (s.kind === 'card') {
+			view?.activateCard(s.card.key);
+		}
+	};
+	const followFront = front.onDidChange(() => {
+		clearTimeout(frontTimer);
+		frontTimer = setTimeout(outlineFront, 100);
+	});
+	// After a reload: the editor in front picks the first active card, once cards are known (a
+	// restored terminal is matched later, and outlines its card then: see onDidResolve).
+	view.onFirstDraw = outlineFront;
 	const fs = new HcFileSystemProvider(new HcFiles((method, params) => client.call(method, params)), store);
+
+	// Background fetch follows VS Code's own: git.autofetch on, every git.autofetchPeriod seconds.
+	const readAutoFetch = () => {
+		const git = vscode.workspace.getConfiguration('git');
+		const on = git.get<boolean | string>('autofetch');
+		const period = git.get<number>('autofetchPeriod') ?? 180;
+		store.setAutoFetch(on === true || on === 'all' ? Math.max(period, 30) * 1000 : null);
+	};
+	readAutoFetch();
 
 	const readFolders = () => store.setWorkspaceFolders(
 		(vscode.workspace.workspaceFolders ?? []).filter((f) => f.uri.scheme === 'file').map((f) => f.uri.fsPath));
@@ -64,23 +93,25 @@ export function activate(context: vscode.ExtensionContext): void {
 		vscode.commands.registerCommand('devcSidebar.scope.all', scope('all')),
 		vscode.commands.registerCommand('devcSidebar.scope.workspace', scope('workspace')),
 		vscode.workspace.onDidChangeWorkspaceFolders(readFolders),
+		vscode.workspace.onDidChangeConfiguration((e) => {
+			if (e.affectsConfiguration('git.autofetch') || e.affectsConfiguration('git.autofetchPeriod')) {
+				readAutoFetch();
+			}
+		}),
 		vscode.workspace.registerFileSystemProvider(FILES_SCHEME, fs, { isCaseSensitive: true }),
+		vscode.workspace.registerTextDocumentContentProvider(GIT_SCHEME, new GitContent(store)),
 		new ChangePoller(fs),
 		tree,
 		files,
 		...registerFilesCommands(files, terminals),
 		...registerSplitCommands(terminals, store),
-		// Focusing a terminal tab makes its card the active one.
-		vscode.window.onDidChangeActiveTerminal((t) => {
-			const address = terminals.addressOf(t);
-			if (address) {
-				view?.activateRow(address);
-			}
-		}),
+		front,
+		followFront,
+		{ dispose: () => clearTimeout(frontTimer) },
 		view,
 		title,
 		terminals,
-		{ dispose: () => { store.dispose(); client.close(); } },
+		{ dispose: () => { store.dispose(); client.close(); execPool.close(); } },
 	);
 }
 

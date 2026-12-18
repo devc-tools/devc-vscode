@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import * as posix from 'node:path/posix';
 import * as vscode from 'vscode';
 import { FILES_SCHEME, machineUri } from './filesProvider';
-import { type Card, localPathOf, sessionFolders, tildePath } from './model';
+import { type Card, localPathOf, type Sandbox, sessionFolders, tildePath } from './model';
 import type { FilesRoot as RootMode } from './protocol';
 import type { Store } from './store';
 
@@ -49,6 +49,15 @@ const isDir = (t: vscode.FileType): boolean => (t & vscode.FileType.Directory) !
 export function sortEntries(entries: [string, vscode.FileType][]): [string, vscode.FileType][] {
 	return [...entries].sort((a, b) => (Number(isDir(b[1])) - Number(isDir(a[1])))
 		|| a[0].localeCompare(b[0], undefined, { sensitivity: 'base' }));
+}
+
+/** A machine's file: this computer's path when it is here (or mounted from here), else `hc-files:`. */
+export function fileUri(machine: string | null, path: string, sandboxes: readonly Sandbox[]): vscode.Uri {
+	const local = localPathOf(machine, path, sandboxes);
+	if (local !== null && (machine === null || existsSync(local))) {
+		return vscode.Uri.file(local);
+	}
+	return machineUri(machine!, path);
 }
 
 export class FilesView implements vscode.TreeDataProvider<FilesNode>, vscode.Disposable {
@@ -310,13 +319,8 @@ export class FilesView implements vscode.TreeDataProvider<FilesNode>, vscode.Dis
 		return this.uriFor(t.machine, this.rootPath(t));
 	}
 
-	/** This computer's path when the folder is here (or mounted from here), else `hc-files:`. */
 	private uriFor(machine: string | null, path: string): vscode.Uri {
-		const local = localPathOf(machine, path, this.store.sandboxList);
-		if (local !== null && (machine === null || existsSync(local))) {
-			return vscode.Uri.file(local);
-		}
-		return machineUri(machine!, path);
+		return fileUri(machine, path, this.store.sandboxList);
 	}
 
 	/**

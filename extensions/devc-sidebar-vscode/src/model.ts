@@ -411,9 +411,11 @@ export function parseFound(out: string): Found[] {
 
 /**
  * Not in use on each machine: the found checkouts no card is for, as flat as In use's cards and
- * labeled as they are (folder, then a worktree's repo and the branch), by folder name.
+ * labeled as they are (folder, then a worktree's repo and the branch), by folder name, with
+ * their git counts once read (by folderKey).
  */
-export function idleRepos(found: ReadonlyMap<string, readonly Found[]>, cards: readonly Card[], machines?: ReadonlySet<string>): IdleView[] {
+export function idleRepos(found: ReadonlyMap<string, readonly Found[]>, cards: readonly Card[], machines?: ReadonlySet<string>,
+	git: ReadonlyMap<string, { ahead: number; behind: number; changes: number }> = new Map()): IdleView[] {
 	const out: IdleView[] = [];
 	for (const [machine, list] of [...found].sort(([a], [b]) => a.localeCompare(b))) {
 		if (machines && !machines.has(machine)) {
@@ -423,7 +425,7 @@ export function idleRepos(found: ReadonlyMap<string, readonly Found[]>, cards: r
 		const items = list.filter((f) => !used.has(f.folder)).map((f) => {
 			const name = basename(f.folder);
 			const repo = f.main ? basename(f.main) : null;
-			return { name, folder: f.folder, sub: labelParts(repo !== name ? repo : null, f.branch), primary: f.main === null };
+			return { name, folder: f.folder, sub: labelParts(repo !== name ? repo : null, f.branch), primary: f.main === null, git: git.get(folderKey(machine, f.folder)) ?? null };
 		}).sort((a, b) => a.name.localeCompare(b.name) || a.folder.localeCompare(b.folder));
 		if (items.length) {
 			out.push({ machine, items });

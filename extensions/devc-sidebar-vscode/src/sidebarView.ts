@@ -5,7 +5,8 @@ import * as vscode from 'vscode';
 import type { FilesView } from './filesView';
 import type { HcClient } from './hc';
 import { branchProblem, worktreePath } from './git';
-import { basename, buildBoxes, type Card, idleRepos } from './model';
+import { cardTarget, gitChanges, gitPull, gitPush, type GitTarget } from './gitActions';
+import { basename, buildBoxes, type Card, folderKey, idleRepos } from './model';
 import type { FromView, Grouping, Scope, ToView, ViewState } from './protocol';
 import type { Store } from './store';
 import type { AttachTerminals } from './terminals';
@@ -15,6 +16,8 @@ const FOLDED_KEY = 'devcSidebar.folded';
 const SCOPE_KEY = 'devcSidebar.scope';
 const HOST_SCOPE_KEY = 'devcSidebar.hostScope';
 const IDLE_OPEN_KEY = 'devcSidebar.idleOpen';
+/** The longest the first drawing waits for cards' repos. */
+const FIRST_DRAW_MS = 3000;
 const GROUPINGS: readonly Grouping[] = ['none', 'machine', 'repo'];
 
 
@@ -24,6 +27,13 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 	private pending: ReturnType<typeof setTimeout> | undefined;
 	private readonly subs: vscode.Disposable[] = [];
 	private activeKey: string | null = null;
+	/** Drawn once: from then on every push draws. */
+	private drawn = false;
+	/** When the page first asked to be drawn. */
+	private since: number | undefined;
+	private firstDraw: ReturnType<typeof setTimeout> | undefined;
+	/** Called as the page is first drawn (cards known): to outline the card in front. */
+	onFirstDraw: (() => void) | undefined;
 	/** Set once both views exist. */
 	files: FilesView | undefined;
 
@@ -65,6 +75,14 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 	async setHostScope(scope: Scope): Promise<void> {
 		await this.windowMemento.update(HOST_SCOPE_KEY, scope);
 		this.push();
+	}
+
+	/** The card in front (its terminal or a file of its folder focused) becomes the active one. */
+	activateCard(key: string): void {
+		const card = this.card(key);
+		if (card) {
+			void this.activate(card);
+		}
 	}
 
 	/** The card holding a terminal became active (its tab was focused). */
@@ -116,6 +134,7 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 	dispose(): void {
 		clearTimeout(this.pending);
+		clearTimeout(this.firstDraw);
 		for (const s of this.subs) {
 			s.dispose();
 		}
@@ -137,7 +156,7 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 			folded: this.memento.get<string[]>(FOLDED_KEY) ?? [],
 			boxes: buildBoxes(machines, group),
 			host: buildBoxes(host, group === 'repo' ? 'repo' : 'none'),
-			idle: idleRepos(this.store.found, all, scope === 'workspace' ? this.store.workspaceMachines() : undefined),
+			idle: idleRepos(this.store.found, all, scope === 'workspace' ? this.store.workspaceMachines() : undefined, this.store.idleGit),
 			idleOpen: this.memento.get<string[]>(IDLE_OPEN_KEY) ?? [],
 			away: this.store.away,
 			activeKey: this.activeKey,
@@ -147,11 +166,40 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 	/** Draws the page again now. */
 	push(): void {
-		this.post({ type: 'state', state: this.state() });
+		// The first drawing waits (at most FIRST_DRAW_MS) for every card's repo, so cards don't
+		// show as plain folders and then move into their repos' boxes.
+		if (!this.drawn) {
+			this.since ??= Date.now();
+			if (!this.store.settled && Date.now() - this.since < FIRST_DRAW_MS) {
+				clearTimeout(this.firstDraw);
+				this.firstDraw = setTimeout(() => this.push(), 250);
+				return;
+			}
+			this.drawn = true;
+			this.onFirstDraw?.();
+		}
+		const state = this.state();
+		// Not in use's git is read only while the section is open (its key: '*').
+		const open = state.idleOpen.includes('*');
+		this.store.setIdleFolders(new Map(open ? state.idle.map((v) => [v.machine, v.items.map((it) => it.folder)]) : []));
+		this.post({ type: 'state', state });
 	}
 
 	private post(msg: ToView): void {
 		void this.view?.webview.postMessage(msg);
+	}
+
+	/** A Not in use checkout as git actions see it: only one Not in use lists, with counts read. */
+	private idleTarget(machine: string, folder: string): GitTarget | undefined {
+		const f = this.store.found.get(machine)?.find((x) => x.folder === folder);
+		const counts = this.store.idleGit.get(folderKey(machine, folder));
+		if (!f || !counts) {
+			return undefined;
+		}
+		return {
+			name: basename(folder), machine, top: folder, branch: f.branch, ...counts,
+			recheck: () => this.store.recheckIdle(machine),
+		};
 	}
 
 	private card(key: string): Card | undefined {
@@ -243,6 +291,23 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 				case 'setFilesRoot':
 					await this.files?.setRootMode(m.root);
 					break;
+				case 'git': {
+					const card = this.card(m.key);
+					if (card) {
+						const target = cardTarget(card, this.store);
+						if (target) {
+							await (m.action === 'push' ? gitPush : m.action === 'pull' ? gitPull : gitChanges)(this.store, target);
+						}
+					}
+					break;
+				}
+				case 'idleGit': {
+					const target = this.idleTarget(m.machine, m.folder);
+					if (target) {
+						await (m.action === 'push' ? gitPush : m.action === 'pull' ? gitPull : gitChanges)(this.store, target);
+					}
+					break;
+				}
 				case 'toggleBox': {
 					const folded = new Set(this.memento.get<string[]>(FOLDED_KEY) ?? []);
 					if (folded.has(m.key)) {

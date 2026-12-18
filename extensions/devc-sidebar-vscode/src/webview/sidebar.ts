@@ -4,7 +4,7 @@
 // (an empty card only becomes active); a row opens its terminal. Hovered, a card offers + (new terminal there) and, on a main checkout, a
 // new worktree; a row a
 // trash can (end it). Under the header, the Files radio: where the Files view starts. The active
-// card (last clicked, or its terminal focused) is outlined.
+// card (last clicked, its terminal focused, or holding the active tab's file) is outlined.
 
 import { agentMarkPaths, markForApp } from '../agentMarks';
 import type { BoxView, CardView, FilesRoot, FromView, Grouping, IdleItemView, IdleView, LabelPart, RowView, Scope, ToView, ViewState } from '../protocol';
@@ -116,20 +116,24 @@ function age(since: number | null): string {
 	return hrs < 24 ? `${hrs}h` : `${Math.floor(hrs / 24)}d`;
 }
 
-/** devc web's git mark: ● N to commit, ↑N to push, ↓N to pull; nothing when clean. */
-function gitMark(git: CardView['git']): Element | null {
+/** devc web's git mark: ● N to commit, ↑N to push, ↓N to pull; nothing when clean. Each part acts. */
+function gitMark(git: { ahead: number; behind: number; changes: number } | null, act: (action: 'push' | 'pull' | 'changes') => void): Element | null {
 	if (!git || (git.changes === 0 && git.ahead === 0 && git.behind === 0)) {
 		return null;
 	}
-	const tip = [
-		git.changes ? `${git.changes} change${git.changes === 1 ? '' : 's'} to commit` : '',
-		git.ahead ? `${git.ahead} commit${git.ahead === 1 ? '' : 's'} to push` : '',
-		git.behind ? `${git.behind} commit${git.behind === 1 ? '' : 's'} to pull` : '',
-	].filter(Boolean).join(', ');
-	return h('span', { class: 'git-mark', title: tip },
-		git.changes ? h('span', { class: 'changes' }, `● ${git.changes}`) : null,
-		git.ahead ? h('span', { class: 'ahead' }, `↑${git.ahead}`) : null,
-		git.behind ? h('span', { class: 'behind' }, `↓${git.behind}`) : null);
+	const s = (n: number) => (n === 1 ? '' : 's');
+	const part = (cls: string, text: string, tip: string, action: 'push' | 'pull' | 'changes') => {
+		const b = h('button', { type: 'button', class: `git-part ${cls}`, title: tip, 'aria-label': tip }, text);
+		b.addEventListener('click', (e) => {
+			e.stopPropagation();
+			act(action);
+		});
+		return b;
+	};
+	return h('span', { class: 'git-mark' },
+		git.changes ? part('changes', `● ${git.changes}`, `${git.changes} change${s(git.changes)} to commit: show the diff`, 'changes') : null,
+		git.ahead ? part('ahead', `↑${git.ahead}`, `${git.ahead} commit${s(git.ahead)} to push: push`, 'push') : null,
+		git.behind ? part('behind', `↓${git.behind}`, `${git.behind} commit${s(git.behind)} to pull: pull (fast-forward)`, 'pull') : null);
 }
 
 function iconButton(name: string, tip: string, onClick: () => void): HTMLButtonElement {
@@ -148,9 +152,9 @@ function rowEl(r: RowView): HTMLElement {
 	const el = h('div', { class: `row term ${state}`, role: 'button', tabindex: '0', title: tip },
 		agentMark(r.agent),
 		h('span', { class: 'label' }, r.label),
+		iconButton('trash', `End ${r.label} (its program stops)`, () => send({ type: 'endRow', address: r.address })),
 		r.agent && r.agent.state !== 'idle' ? h('span', { class: `state ${r.agent.state}` }, STATUS_LABEL[r.agent.state]) : null,
-		h('span', { class: 'trail' }, r.agent ? age(r.agent.since) : ''),
-		iconButton('trash', `End ${r.label} (its program stops)`, () => send({ type: 'endRow', address: r.address })));
+		h('span', { class: 'trail' }, r.agent ? age(r.agent.since) : ''));
 	el.dataset.focusKey = r.address;
 	const open = () => send({ type: 'openRow', address: r.address });
 	el.addEventListener('click', open);
@@ -189,9 +193,10 @@ function cardEl(c: CardView, active: boolean): HTMLElement {
 	const tip = empty ? `${c.folder}\nNo terminals` : c.git ? c.folder ?? '' : `${c.folder ?? 'Terminals with no folder'}\nNot in a git repo`;
 	const head = h('div', { class: `row card-head${idle ? ' idle' : ''}`, role: 'button', tabindex: '0', title: tip },
 		cardLabel(c.name, c.sub),
-		gitMark(c.git),
+		// Hover-only buttons go left of what always shows, so the git mark never moves.
 		c.git?.primary ? iconButton('worktree', `New worktree of ${c.name}`, () => send({ type: 'newWorktree', key: c.key })) : null,
-		iconButton('plus', c.folder ? `New terminal in ${c.name}` : 'New terminal', () => send({ type: 'newTerminal', key: c.key })));
+		iconButton('plus', c.folder ? `New terminal in ${c.name}` : 'New terminal', () => send({ type: 'newTerminal', key: c.key })),
+		gitMark(c.git, (action) => send({ type: 'git', key: c.key, action })));
 	head.dataset.focusKey = c.key;
 	const open = () => send({ type: 'openCard', key: c.key });
 	head.addEventListener('click', open);
@@ -218,7 +223,8 @@ function boxEl(b: BoxView, folded: boolean, away: string | undefined, s: ViewSta
 		icon(kindIcon),
 		h('span', { class: 'label' }, b.name),
 		away ? h('span', { class: 'away' }, 'away') : null,
-		h('span', { class: 'trail' }, String(b.cards.length)));
+		// A count only when folded: open, the cards are there to see.
+		folded ? h('span', { class: 'trail' }, String(b.cards.length)) : null);
 	head.dataset.focusKey = b.key;
 	head.addEventListener('click', () => send({ type: 'toggleBox', key: b.key }));
 	head.addEventListener('keydown', (e) => {
@@ -235,7 +241,8 @@ function idleCard(machine: string, it: IdleItemView): HTMLElement {
 	const head = h('div', { class: 'row card-head idle', title: `${it.folder}\nNo terminals` },
 		cardLabel(it.name, it.sub),
 		it.primary ? iconButton('worktree', `New worktree of ${it.name}`, () => send({ type: 'newIdleWorktree', machine, folder: it.folder })) : null,
-		iconButton('plus', `New terminal in ${it.name}`, () => send({ type: 'newIdleTerminal', machine, folder: it.folder })));
+		iconButton('plus', `New terminal in ${it.name}`, () => send({ type: 'newIdleTerminal', machine, folder: it.folder })),
+		gitMark(it.git, (action) => send({ type: 'idleGit', machine, folder: it.folder, action })));
 	return h('section', { class: 'card empty-card idle-card' }, head);
 }
 
@@ -243,13 +250,13 @@ function idleCard(machine: string, it: IdleItemView): HTMLElement {
 const IDLE_KEY = '*';
 const idleGroupKey = (machine: string): string => `idle:${machine}`;
 
-/** An accordion heading as This computer's: chevron, icon, label, count, then any extra. */
+/** An accordion heading as This computer's: chevron, icon, label, count (folded only), then any extra. */
 function sectionHead(key: string, open: boolean, iconName: string, label: string, tip: string, count: number, onToggle: () => void, cls = '', extra: Child = null): HTMLElement {
 	const head = h('div', { class: `row box-head ${cls}`.trim(), role: 'button', tabindex: '0', 'aria-expanded': String(open), title: tip },
 		icon('chevron', 'icon chevron'),
 		icon(iconName),
 		h('span', { class: 'label' }, label),
-		h('span', { class: 'trail' }, String(count)),
+		open ? null : h('span', { class: 'trail' }, String(count)),
 		extra);
 	head.dataset.focusKey = key;
 	head.addEventListener('click', onToggle);

@@ -207,12 +207,13 @@ suite('model', () => {
 			[folderKey('devc-a', '/workspaces/app'), git('devc-a', '/workspaces/app')],
 			[folderKey('devc-a', '/workspaces/used'), git('devc-a', '/workspaces/used')],
 		]));
-		const idle = idleRepos(found, cards);
+		const counts = new Map([[folderKey('devc-a', '/workspaces/lib'), { ahead: 1, behind: 0, changes: 3 }]]);
+		const idle = idleRepos(found, cards, undefined, counts);
 		assert.deepStrictEqual(idle.map((i) => [i.machine, i.items.length]), [['devc-a', 3], ['devc-b', 1]]);
 		assert.deepStrictEqual(idle[0].items, [
-			{ name: 'a', folder: '/workspaces/app.worktrees/a', sub: [{ text: 'app', kind: 'repo' }], primary: false },
-			{ name: 'b', folder: '/workspaces/app.worktrees/b', sub: [{ text: 'app', kind: 'repo' }, { text: 'b', kind: 'branch' }], primary: false },
-			{ name: 'lib', folder: '/workspaces/lib', sub: [{ text: 'dev', kind: 'branch' }], primary: true },
+			{ name: 'a', folder: '/workspaces/app.worktrees/a', sub: [{ text: 'app', kind: 'repo' }], primary: false, git: null },
+			{ name: 'b', folder: '/workspaces/app.worktrees/b', sub: [{ text: 'app', kind: 'repo' }, { text: 'b', kind: 'branch' }], primary: false, git: null },
+			{ name: 'lib', folder: '/workspaces/lib', sub: [{ text: 'dev', kind: 'branch' }], primary: true, git: { ahead: 1, behind: 0, changes: 3 } },
 		]);
 		assert.deepStrictEqual(idleRepos(found, cards, new Set(['devc-b'])).map((i) => i.machine), ['devc-b']);
 		assert.ok(discoverable('devc-sbx-x') && !discoverable('vps'));

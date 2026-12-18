@@ -54,6 +54,8 @@ export interface IdleItemView {
 	sub: LabelPart[];
 	/** A main checkout (not a linked worktree), which New Worktree is offered on. */
 	primary: boolean;
+	/** Its git counts, once read (only while Not in use is open). */
+	git: { ahead: number; behind: number; changes: number } | null;
 }
 
 export interface IdleView {
@@ -100,6 +102,10 @@ export type FromView =
 	| { type: 'setScope'; scope: Scope }
 	| { type: 'setHostScope'; scope: Scope }
 	| { type: 'toggleIdle'; machine: string }
+	/** A card's git mark, clicked: ↑ push, ↓ pull, ● its changes in a diff. */
+	| { type: 'git'; key: string; action: 'push' | 'pull' | 'changes' }
+	/** A Not in use checkout's git mark, clicked. */
+	| { type: 'idleGit'; machine: string; folder: string; action: 'push' | 'pull' | 'changes' }
 	| { type: 'newIdleTerminal'; machine: string; folder: string }
 	| { type: 'newIdleWorktree'; machine: string; folder: string }
 	| { type: 'setFilesRoot'; root: FilesRoot }

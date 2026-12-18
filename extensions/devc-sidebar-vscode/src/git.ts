@@ -79,32 +79,47 @@ export function parseRemotes(out: string): string[] {
 }
 
 /** null: not a repo. Throws when git can't be run there (the caller keeps its last answer). */
-export async function readGit(exec: Exec, folder: string, machine: string | null): Promise<GitInfo | null> {
-	const where = await exec(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir', '--show-toplevel'], folder, machine, 10);
+/**
+ * A folder's git: first who it is (repo, top, branch, remotes: all a card's box and label need),
+ * given to `identified` as soon as known with no counts yet; then `git status` for the counts,
+ * which in a big repo can take seconds.
+ */
+export async function readGit(exec: Exec, folder: string, machine: string | null, identified?: (g: GitInfo) => void): Promise<GitInfo | null> {
+	const [where, remotes] = await Promise.all([
+		exec(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir', '--show-toplevel', '--abbrev-ref', 'HEAD'], folder, machine, 10),
+		// Exit 1: no remote. Any failure leaves the remotes out rather than the whole answer.
+		exec(['git', 'config', '--get-regexp', '^remote\\..*\\.url$'], folder, machine, 10)
+			.then((r) => r.code === 0 ? parseRemotes(r.stdout) : [], () => []),
+	]);
 	if (where.code !== 0) {
 		if (/not a git repository/i.test(where.stderr)) {
 			return null;
 		}
-		throw new Error(where.stderr.trim() || 'git failed');
+		// No commits yet: --abbrev-ref HEAD fails, the rest printed.
+		if (!/ambiguous argument 'HEAD'|unknown revision/i.test(where.stderr)) {
+			throw new Error(where.stderr.trim() || 'git failed');
+		}
 	}
-	const [common, top] = where.stdout.trim().split('\n');
+	const [common, top, head] = where.stdout.trim().split('\n');
 	if (!common || !top) {
 		return null;
 	}
-	const status = await exec(['git', 'status', '--porcelain=v2', '--branch'], folder, machine, 15);
-	const s = status.code === 0 ? parseStatus(status.stdout) : { branch: null, ahead: 0, behind: 0, changes: 0 };
-	// Exit 1: no remote. Any failure leaves the remotes out rather than the whole answer.
-	const remotes = await exec(['git', 'config', '--get-regexp', '^remote\\..*\\.url$'], folder, machine, 10)
-		.then((r) => r.code === 0 ? parseRemotes(r.stdout) : [], () => []);
-	return {
+	const identity: GitInfo = {
 		repoKey: JSON.stringify([machine, common]),
 		name: repoName(common),
 		top,
 		common,
 		linked: common !== `${top}/.git`,
-		...s,
+		// As parseStatus says it: `detached` off a branch; none yet with no commits (status names it).
+		branch: !head || where.code !== 0 ? null : head === 'HEAD' ? 'detached' : head,
+		ahead: 0,
+		behind: 0,
+		changes: 0,
 		remotes,
 	};
+	identified?.(identity);
+	const status = await exec(['git', 'status', '--porcelain=v2', '--branch'], folder, machine, 15);
+	return status.code === 0 ? { ...identity, ...parseStatus(status.stdout) } : identity;
 }
 
 /** Why a typed branch name can't be one, or undefined (git has the last word). */
@@ -121,3 +136,55 @@ export function branchProblem(value: string): string | undefined {
 
 /** `<top>.worktrees/<branch>`, the branch's slashes as `-`. */
 export const worktreePath = (top: string, branch: string): string => `${top.replace(/\/+$/, '')}.worktrees/${branch.replace(/\//g, '-')}`;
+
+/** A changed file, from `git status --porcelain=v1 -z`: paths relative to the repo's top. */
+export interface Changed {
+	path: string;
+	/** Not in HEAD (untracked or newly added): nothing on the left of its diff. */
+	added: boolean;
+	/** Gone from the working tree: nothing on the right. */
+	deleted: boolean;
+	/** A rename's or copy's old path, in HEAD. */
+	from?: string;
+}
+
+/** `git status --porcelain=v1 -z` (untracked files listed): each entry `XY path`, a rename's old path after it. */
+export function parseChanged(z: string): Changed[] {
+	const out: Changed[] = [];
+	const parts = z.split('\0');
+	for (let i = 0; i < parts.length; i++) {
+		const e = parts[i];
+		if (e.length < 4) {
+			continue;
+		}
+		const xy = e.slice(0, 2);
+		const path = e.slice(3);
+		const moved = xy.includes('R') || xy.includes('C');
+		const from = moved ? parts[++i] : undefined;
+		out.push({ path, added: xy === '??' || xy[0] === 'A', deleted: xy.includes('D'), ...(from ? { from } : {}) });
+	}
+	return out;
+}
+
+/**
+ * Every folder's `git status` in one `machine.exec` (Not in use): `sh -c IDLE_STATUS_SCRIPT sh <folder>...`.
+ * Each folder's status follows a line of `\x1e<folder>`; a folder git can't read has none.
+ */
+export const IDLE_STATUS_SCRIPT = `for d; do printf '\\036%s\\n' "$d"; git -C "$d" status --porcelain=v2 --branch 2>/dev/null; done; exit 0`;
+
+export type Counts = { ahead: number; behind: number; changes: number };
+
+/** IDLE_STATUS_SCRIPT's output: folder → its counts (a folder with no status left out). */
+export function parseStatuses(out: string): Map<string, Counts> {
+	const map = new Map<string, Counts>();
+	for (const chunk of out.split('\x1e').slice(1)) {
+		const nl = chunk.indexOf('\n');
+		const folder = nl < 0 ? chunk : chunk.slice(0, nl);
+		const body = nl < 0 ? '' : chunk.slice(nl + 1);
+		if (folder && body.includes('# branch.')) {
+			const { ahead, behind, changes } = parseStatus(body);
+			map.set(folder, { ahead, behind, changes });
+		}
+	}
+	return map;
+}

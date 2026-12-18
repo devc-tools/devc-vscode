@@ -7,7 +7,12 @@ its `hc` has added (devc-sbx sandboxes, devc containers, SSH hosts), as a card p
 - **A card** is a repo or worktree folder on one machine: its name, the repo it belongs to (for a
   worktree, left out in By repo's box for it), its branch (after a branch icon; a folder named for
   its branch shows only the branch), its machine (when the grouping mixes machines), and the git mark as devc
-  web draws it: **● N** changes to commit, **↑N** to push, **↓N** to pull. Terminals outside any
+  web draws it: **● N** changes to commit, **↑N** to push, **↓N** to pull. Click a part to act
+  on it, with git run on the card's machine (in a sandbox, in the sandbox): **↑** pushes (after
+  asking), **↓** pulls (fast-forward only), **●** opens every uncommitted change against HEAD,
+  untracked files included, in a multi-file diff. HEAD's side is read with `git show` there; the
+  other is the file as Files opens it (this computer's, or a sandbox folder mounted from here,
+  editable as a local file; any other, through herdr-core). Terminals outside any
   repo get a **folder card** per working folder and machine (dashed, with the folder's parent
   where a repo card shows its branch); By repo boxes them as **Folders**, per machine. A
   terminal's folder is its foreground program's, so a card's terminals move with `cd`.
@@ -36,7 +41,14 @@ its `hc` has added (devc-sbx sandboxes, devc containers, SSH hosts), as a card p
   (`devc-*`) `/workspaces`, at most 3 deep, that have no card, each as an empty card labeled as an
   In use card is (its folder, a worktree's repo, its branch), in one flat list by name. Its **+**
   starts a shell there, which makes it a card; a main checkout also offers New worktree. With
-  more than one machine, a group per machine. Found with `find`
+  more than one machine, a group per machine. While it is open (and the view shows), each card
+  has the git mark too, acting as In use's does: one `machine.exec` per machine runs
+  `git status` in all of its folders, when opened, then every minute, and on **Refresh**.
+  Folded, nothing is read.
+- **Fetch:** ↑ and ↓ are as of the last `git fetch`. **Refresh** fetches every repo with a card
+  (once per repo, worktrees share it; Not in use's too while it is open), on its machine, never
+  asking for credentials. With VS Code's `git.autofetch` on, the same runs every
+  `git.autofetchPeriod` seconds while the view shows. Found with `find`
   on the machine when it connects, then every 5 minutes while the view shows, and on
   Refresh. This workspace keeps only the workspace's sandboxes'.
 
@@ -71,7 +83,8 @@ view is visible. Machines herdr-core cannot reach are marked **away**.
 The **Files** view (below Repos) shows one card's folder as a tree. Click a file to open it.
 
 - **It follows the active card**: the card you last clicked (its heading, a row, or +), or the
-  card whose terminal tab you focus.
+  card in front: the one whose terminal you focus (an editor tab or the panel's), or whose folder
+  holds the active tab's file (a tab of no card's file changes nothing).
 - **Pin it** (the pin in the view's title bar) to keep its folder while you use other cards; the
   pinned icon follows the active card again. The view's title says which card it shows; the
   title bar's icon says whether it's pinned. Unpin (or click the card while following) to move it.

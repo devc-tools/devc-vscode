@@ -1,5 +1,5 @@
 import * as assert from 'node:assert';
-import { branchProblem, normalizeRemote, parseRemotes, parseStatus, readGit, repoName, worktreePath, type Exec } from '../git';
+import { branchProblem, normalizeRemote, parseChanged, parseStatuses, parseRemotes, parseStatus, readGit, repoName, worktreePath, type Exec } from '../git';
 
 suite('git', () => {
 	test('repoName', () => {
@@ -67,5 +67,24 @@ suite('git', () => {
 	test('worktreePath: beside the checkout in <name>.worktrees, slashes as -', () => {
 		assert.strictEqual(worktreePath('/w/app', 'feat/x'), '/w/app.worktrees/feat-x');
 		assert.strictEqual(worktreePath('/w/app/', 'fix'), '/w/app.worktrees/fix');
+	});
+	test('parseChanged: modified, renamed, deleted, added, untracked', () => {
+		// As git 2.x prints it for: echo >>a; git mv b b2; rm c; git add staged; touch new.
+		assert.deepStrictEqual(parseChanged(' M a\0R  b2\0b\0 D c\0A  staged\0?? new\0'), [
+			{ path: 'a', added: false, deleted: false },
+			{ path: 'b2', added: false, deleted: false, from: 'b' },
+			{ path: 'c', added: false, deleted: true },
+			{ path: 'staged', added: true, deleted: false },
+			{ path: 'new', added: true, deleted: false },
+		]);
+		assert.deepStrictEqual(parseChanged(''), []);
+	});
+	test('parseStatuses: a status per folder, none for one git cannot read', () => {
+		const out = '\x1e/w/a\n# branch.oid e18a\n# branch.head main\n# branch.ab +2 -1\n1 .M N... 100644 100644 100644 7898 7898 a\n? new\n'
+			+ '\x1e/w/clean\n# branch.oid 1\n# branch.head x\n\x1e/w/notgit\n';
+		assert.deepStrictEqual([...parseStatuses(out)], [
+			['/w/a', { ahead: 2, behind: 1, changes: 2 }],
+			['/w/clean', { ahead: 0, behind: 0, changes: 0 }],
+		]);
 	});
 });

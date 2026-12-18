@@ -247,6 +247,42 @@ export class HcClient {
 	}
 }
 
+/**
+ * A few HcClients, each running one call at a time; more calls wait for whichever is free first.
+ * One connection runs its calls in turn, so a big repo's 2 s `git status` queued on it would hold
+ * up every call behind it; here it holds up only its own connection.
+ */
+export class HcPool {
+	private readonly free: HcClient[];
+	private readonly all: HcClient[];
+	private readonly waiting: ((c: HcClient) => void)[] = [];
+
+	constructor(open: () => HcOpen, size: number) {
+		this.all = Array.from({ length: size }, () => new HcClient(open()));
+		this.free = [...this.all];
+	}
+
+	async call<T>(method: string, params: object = {}): Promise<T> {
+		const client = this.free.pop() ?? await new Promise<HcClient>((resolve) => this.waiting.push(resolve));
+		try {
+			return await client.call<T>(method, params);
+		} finally {
+			const next = this.waiting.shift();
+			if (next) {
+				next(client);
+			} else {
+				this.free.push(client);
+			}
+		}
+	}
+
+	close(): void {
+		for (const c of this.all) {
+			c.close();
+		}
+	}
+}
+
 export interface SubscriptionHandlers {
 	/** The terminal map changed (a snapshot or an event). */
 	changed(terminals: ReadonlyMap<string, HcTerminal>): void;
