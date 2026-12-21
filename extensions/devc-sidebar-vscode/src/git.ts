@@ -134,6 +134,74 @@ export function branchProblem(value: string): string | undefined {
 	return undefined;
 }
 
+/** A branch New Worktree can check out: a local one, or a remote one (`origin/x`) with no local `x`. */
+export interface WorktreeBranch {
+	/** The local branch the worktree is on: `x` for `origin/x`. */
+	name: string;
+	/** `origin/x` for a remote-only branch (a local `x` tracking it is made); null for a local one. */
+	remote: string | null;
+	oid: string;
+	subject: string;
+}
+
+/** Lists refs/heads and refs/remotes, newest commit first, as parseWorktreeBranches reads them. */
+export const WORKTREE_REFS_ARGV = ['git', 'for-each-ref', '--sort=-committerdate', '--format=%(refname)%00%(objectname:short)%00%(subject)', 'refs/heads', 'refs/remotes'];
+
+/** Branches a worktree is already on, from `git worktree list --porcelain`: git won't add another. */
+export function parseWorktreeBranches(list: string): Set<string> {
+	const out = new Set<string>();
+	for (const line of list.split('\n')) {
+		if (line.startsWith('branch refs/heads/')) {
+			out.add(line.slice(18));
+		}
+	}
+	return out;
+}
+
+/**
+ * New Worktree's branches from WORKTREE_REFS_ARGV's output: local ones not already in a worktree
+ * (`taken`), then remote ones with no local branch of that name (the first remote's, in git's
+ * order, when several have it). A remote's HEAD is left out.
+ */
+export function worktreeBranches(refs: string, taken: ReadonlySet<string>): WorktreeBranch[] {
+	const local: WorktreeBranch[] = [];
+	const remote: WorktreeBranch[] = [];
+	const localNames = new Set<string>();
+	const lines = refs.split('\n').filter(Boolean).map((l) => l.split('\0'));
+	for (const [ref, oid = '', subject = ''] of lines) {
+		if (ref.startsWith('refs/heads/')) {
+			const name = ref.slice(11);
+			localNames.add(name);
+			if (!taken.has(name)) {
+				local.push({ name, remote: null, oid, subject });
+			}
+		}
+	}
+	const seen = new Set<string>();
+	for (const [ref, oid = '', subject = ''] of lines) {
+		if (!ref.startsWith('refs/remotes/')) {
+			continue;
+		}
+		const full = ref.slice(13);
+		const slash = full.indexOf('/');
+		const name = slash > 0 ? full.slice(slash + 1) : '';
+		if (!name || name === 'HEAD' || localNames.has(name) || seen.has(name)) {
+			continue;
+		}
+		seen.add(name);
+		remote.push({ name, remote: full, oid, subject });
+	}
+	return [...local, ...remote];
+}
+
+/** `git worktree add` for a branch: a local one as is, a remote one as a new local tracking it, else new from HEAD. */
+export function worktreeAddArgv(path: string, branch: string, from: WorktreeBranch | null): string[] {
+	if (from?.remote) {
+		return ['git', 'worktree', 'add', '--track', '-b', branch, '--', path, from.remote];
+	}
+	return from ? ['git', 'worktree', 'add', '--', path, branch] : ['git', 'worktree', 'add', '-b', branch, '--', path];
+}
+
 /** `<top>.worktrees/<branch>`, the branch's slashes as `-`. */
 export const worktreePath = (top: string, branch: string): string => `${top.replace(/\/+$/, '')}.worktrees/${branch.replace(/\//g, '-')}`;
 

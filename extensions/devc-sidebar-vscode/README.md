@@ -65,10 +65,12 @@ computer, a sandbox, another machine). The clipboard keeps the image. Each paste
 machine's earlier pastes older than a day. Over 8 MB, the image goes as a JPEG. With no image
 on the clipboard, or files copied in Finder, ⌘V pastes as always.
 
-**New worktree** (hover a repo's main checkout, not a worktree): type a branch, and
-`git worktree add` runs on the card's machine into `<checkout>.worktrees/<branch>` (a `/` in the
-branch becomes `-`), on that branch if it exists, else a new one from the checkout's HEAD. A shell
-opens there, so its card shows.
+**New worktree** (hover a repo's main checkout, not a worktree): pick a branch from the repo's
+local branches (those no worktree is on yet) and remote ones (refreshed by a fetch while the list
+is open), or type a name not in the list for a new branch from the checkout's HEAD. A remote
+branch gets a local branch of its name tracking it. `git worktree add` runs on the card's machine
+into `<checkout>.worktrees/<branch>` (a `/` in the branch becomes `-`). A shell opens there, so its
+card shows.
 
 **Split** (right-click inside a terminal opened from here): a new shell in the same working folder
 on the same machine. In an editor tab, **Split Right (Same Folder)** and **Split Down (Same

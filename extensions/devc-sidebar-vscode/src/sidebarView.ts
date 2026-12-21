@@ -4,7 +4,7 @@
 import * as vscode from 'vscode';
 import type { FilesView } from './filesView';
 import type { HcClient } from './hc';
-import { branchProblem, worktreePath } from './git';
+import { branchProblem, parseWorktreeBranches, WORKTREE_REFS_ARGV, worktreeAddArgv, type WorktreeBranch, worktreeBranches, worktreePath } from './git';
 import { cardTarget, gitPull, gitPush, type GitTarget } from './gitActions';
 import { basename, buildBoxes, type Card, folderKey, idleRepos } from './model';
 import type { FromView, Grouping, Scope, ToView, ViewState } from './protocol';
@@ -350,31 +350,104 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 	/**
 	 * A worktree of a primary checkout, on its machine: `<top>.worktrees/<branch>` (slashes as
-	 * `-`), on the branch if it exists, else a new one from the checkout's HEAD. Then a shell in
-	 * it, so its card shows.
+	 * `-`). The branch is picked from the repo's (a remote one gets a local branch tracking it) or
+	 * typed as a new one from the checkout's HEAD. The list shows at once and again after a fetch.
+	 * Then a shell in it, so its card shows.
 	 */
 	private async newWorktree(machine: string | null, top: string, name: string, branch: string | null): Promise<void> {
-		const typed = (await vscode.window.showInputBox({
-			title: `New Worktree of ${name}`,
-			prompt: `A branch (made from ${branch ?? 'HEAD'} unless it exists); the worktree goes in ${top}.worktrees/`,
-			placeHolder: 'feature-name',
-			validateInput: branchProblem,
-		}))?.trim();
-		if (!typed) {
+		const picked = await this.pickWorktreeBranch(machine, top, name, branch);
+		if (!picked) {
 			return;
 		}
-		const path = worktreePath(top, typed);
+		const path = worktreePath(top, picked.name);
 		await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Adding worktree ${path}…` }, async () => {
-			const exists = await this.store.exec(['git', 'rev-parse', '--verify', '--quiet', `refs/heads/${typed}`], top, machine, 15);
-			const argv = exists.code === 0
-				? ['git', 'worktree', 'add', '--', path, typed]
-				: ['git', 'worktree', 'add', '-b', typed, '--', path];
-			const r = await this.store.exec(argv, top, machine, 120);
+			const r = await this.store.exec(worktreeAddArgv(path, picked.name, picked.from), top, machine, 120);
 			if (r.code !== 0) {
 				throw new Error(r.stderr.trim() || `git worktree add failed (${r.code ?? 'signal'})`);
 			}
 		});
 		await this.terminals.runShell(path, machine);
+	}
+
+	/** New Worktree's branch: an existing one (`from`), or a typed new name (`from` null). */
+	private async pickWorktreeBranch(machine: string | null, top: string, name: string, head: string | null): Promise<{ name: string; from: WorktreeBranch | null } | undefined> {
+		type Item = vscode.QuickPickItem & { branch?: WorktreeBranch; create?: string };
+		const qp = vscode.window.createQuickPick<Item>();
+		qp.title = `New Worktree of ${name}`;
+		qp.placeholder = `Pick a branch, or type a new one (made from ${head ?? 'HEAD'}); it goes in ${top}.worktrees/`;
+		qp.matchOnDescription = true;
+		qp.matchOnDetail = true;
+		qp.busy = true;
+		let branches: WorktreeBranch[] = [];
+		let closed = false;
+		const load = async (): Promise<void> => {
+			const [refs, list] = await Promise.all([
+				this.store.exec(WORKTREE_REFS_ARGV, top, machine, 15),
+				this.store.exec(['git', 'worktree', 'list', '--porcelain'], top, machine, 15),
+			]);
+			if (refs.code === 0) {
+				branches = worktreeBranches(refs.stdout, parseWorktreeBranches(list.code === 0 ? list.stdout : ''));
+			}
+		};
+		const draw = (): void => {
+			if (closed) {
+				return;
+			}
+			const typed = qp.value.trim();
+			const items: Item[] = [];
+			// A new branch only for a name no branch (nor remote one, as origin/x) has.
+			const known = branches.some((b) => b.name === typed || b.remote === typed);
+			if (typed && !known) {
+				const problem = branchProblem(typed);
+				items.push(problem
+					? { label: `$(error) ${typed}`, description: problem, alwaysShow: true }
+					: { label: `$(plus) New branch ${typed}`, description: `from ${head ?? 'HEAD'}`, alwaysShow: true, create: typed });
+			}
+			for (const [title, list] of [['branches', branches.filter((b) => !b.remote)], ['remote branches', branches.filter((b) => b.remote)]] as const) {
+				if (list.length) {
+					items.push({ label: title, kind: vscode.QuickPickItemKind.Separator });
+					for (const b of list) {
+						items.push({ label: `$(${b.remote ? 'cloud' : 'git-branch'}) ${b.remote ?? b.name}`, description: b.oid, detail: b.subject, branch: b });
+					}
+				}
+			}
+			qp.items = items;
+		};
+		const done = new Promise<{ name: string; from: WorktreeBranch | null } | undefined>((resolve) => {
+			qp.onDidChangeValue(draw);
+			qp.onDidAccept(() => {
+				const it = qp.selectedItems[0] ?? qp.activeItems[0];
+				if (it?.branch) {
+					resolve({ name: it.branch.name, from: it.branch });
+				} else if (it?.create) {
+					resolve({ name: it.create, from: null });
+				} else {
+					return;
+				}
+				qp.hide();
+			});
+			qp.onDidHide(() => {
+				closed = true;
+				resolve(undefined);
+				qp.dispose();
+			});
+		});
+		qp.show();
+		void (async () => {
+			await load().catch(() => undefined);
+			draw();
+			// Then fetch, so a branch just pushed from elsewhere is there; never asks for credentials.
+			await this.store.exec(['env', 'GIT_TERMINAL_PROMPT=0', 'git', 'fetch', '--quiet'], top, machine, 60).catch(() => undefined);
+			const before = branches.map((b) => b.remote ?? b.name).join('\n');
+			await load().catch(() => undefined);
+			if (branches.map((b) => b.remote ?? b.name).join('\n') !== before) {
+				draw();
+			}
+			if (!closed) {
+				qp.busy = false;
+			}
+		})();
+		return done;
 	}
 
 	private html(webview: vscode.Webview, dist: vscode.Uri): string {

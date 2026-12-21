@@ -1,5 +1,5 @@
 import * as assert from 'node:assert';
-import { branchProblem, normalizeRemote, parseChanged, parseRepoStatus, parseStatuses, parseRemotes, parseStatus, readGit, repoName, worktreePath, type Exec } from '../git';
+import { branchProblem, normalizeRemote, parseChanged, parseRepoStatus, parseStatuses, parseRemotes, parseStatus, parseWorktreeBranches, readGit, repoName, worktreeAddArgv, worktreeBranches, worktreePath, type Exec } from '../git';
 
 suite('git', () => {
 	test('repoName', () => {
@@ -68,6 +68,26 @@ suite('git', () => {
 		assert.strictEqual(worktreePath('/w/app', 'feat/x'), '/w/app.worktrees/feat-x');
 		assert.strictEqual(worktreePath('/w/app/', 'fix'), '/w/app.worktrees/fix');
 	});
+	test('worktreeBranches: free local ones, then remote-only ones as their local name', () => {
+		const refs = [
+			'refs/heads/main\0aaa\0m', 'refs/heads/feat/a\0bbb\0a', 'refs/heads/taken\0ccc\0t',
+			'refs/remotes/origin/HEAD\0aaa\0m', 'refs/remotes/origin/main\0aaa\0m', 'refs/remotes/origin/feat/b\0ddd\0b',
+			'refs/remotes/up/feat/b\0eee\0b2', 'refs/remotes/origin/taken\0ccc\0t', '',
+		].join('\n');
+		const taken = parseWorktreeBranches('worktree /w/a\nHEAD aaa\nbranch refs/heads/main\n\nworktree /w/a.worktrees/taken\nHEAD ccc\nbranch refs/heads/taken\n\nworktree /w/d\nHEAD fff\ndetached\n');
+		assert.deepStrictEqual([...taken], ['main', 'taken']);
+		assert.deepStrictEqual(worktreeBranches(refs, taken), [
+			{ name: 'feat/a', remote: null, oid: 'bbb', subject: 'a' },
+			{ name: 'feat/b', remote: 'origin/feat/b', oid: 'ddd', subject: 'b' },
+		]);
+	});
+
+	test('worktreeAddArgv: local as is, remote as a tracking branch, new from HEAD', () => {
+		assert.deepStrictEqual(worktreeAddArgv('/p', 'x', { name: 'x', remote: null, oid: '', subject: '' }), ['git', 'worktree', 'add', '--', '/p', 'x']);
+		assert.deepStrictEqual(worktreeAddArgv('/p', 'x', { name: 'x', remote: 'origin/x', oid: '', subject: '' }), ['git', 'worktree', 'add', '--track', '-b', 'x', '--', '/p', 'origin/x']);
+		assert.deepStrictEqual(worktreeAddArgv('/p', 'x', null), ['git', 'worktree', 'add', '-b', 'x', '--', '/p']);
+	});
+
 	test('parseChanged: modified, renamed, deleted, added, untracked', () => {
 		// As git 2.x prints it for: echo >>a; git mv b b2; rm c; git add staged; touch new.
 		assert.deepStrictEqual(parseChanged(' M a\0R  b2\0b\0 D c\0A  staged\0?? new\0'), [
