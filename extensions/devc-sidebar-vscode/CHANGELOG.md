@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- ⌘V pastes an image into a herdr-core terminal (macOS): saved on the terminal's machine under `/tmp/devc-paste` and pasted as its path, which Claude Code takes as the image. Pastes older than a day are removed as new ones come.
 - A clicked terminal opens in an editor tab; `devcSidebar.terminalLocation: "panel"` keeps the terminal panel.
 - By machine: This computer is pinned to the bottom of the view, as tall as it needs (at most half); the machines above scroll on their own.
 - This workspace toggle: only cards related to this window's workspace folders, on this computer and on any machine (matched by path, worktree or git remote URL).

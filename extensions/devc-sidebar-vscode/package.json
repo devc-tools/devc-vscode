@@ -48,6 +48,11 @@
     },
     "commands": [
       {
+        "command": "devcSidebar.terminal.paste",
+        "title": "Paste (Images as a Path on the Terminal's Machine)",
+        "category": "devc Sidebar"
+      },
+      {
         "command": "devcSidebar.refresh",
         "title": "Refresh",
         "category": "devc Sidebar",
@@ -240,6 +245,10 @@
       ],
       "commandPalette": [
         {
+          "command": "devcSidebar.terminal.paste",
+          "when": "false"
+        },
+        {
           "command": "devcSidebar.files.rename",
           "when": "false"
         },
@@ -339,6 +348,11 @@
       }
     ],
     "keybindings": [
+      {
+        "command": "devcSidebar.terminal.paste",
+        "key": "cmd+v",
+        "when": "isMac && terminalFocus && devcSidebar.hcTerminal"
+      },
       {
         "command": "devcSidebar.files.rename",
         "key": "f2",

@@ -60,6 +60,13 @@ again (as its other terminals, with `terminal.integrated.enablePersistentSession
 for its most urgent row. Hover a card for **+** (a new shell in its folder, on its machine), a row
 for a trash can (end it, after asking: its program stops, unlike closing the VS Code terminal).
 
+**Paste an image** (macOS): ⌘V in one of these terminals with an image on the clipboard (a
+screenshot, a copied picture) saves it on the terminal's machine, under `/tmp/devc-paste`, and
+pastes its path; Claude Code takes a pasted image path as the image, wherever it runs (this
+computer, a sandbox, another machine). The clipboard keeps the image. Each paste removes that
+machine's earlier pastes older than a day. Over 8 MB, the image goes as a JPEG. With no image
+on the clipboard, or files copied in Finder, ⌘V pastes as always.
+
 **New worktree** (hover a repo's main checkout, not a worktree): type a branch, and
 `git worktree add` runs on the card's machine into `<checkout>.worktrees/<branch>` (a `/` in the
 branch becomes `-`), on that branch if it exists, else a new one from the checkout's HEAD. A shell

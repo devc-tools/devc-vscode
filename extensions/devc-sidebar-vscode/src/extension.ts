@@ -9,6 +9,7 @@ import { FrontCard } from './front';
 import { GIT_SCHEME, GitContent } from './gitActions';
 import { HcClient, HcPool, openHcConnect } from './hc';
 import { HcFiles } from './hcFiles';
+import { ImagePaste } from './imagePaste';
 import type { Grouping, Scope } from './protocol';
 import { SidebarView } from './sidebarView';
 import { registerSplitCommands } from './splitCommands';
@@ -67,7 +68,8 @@ export function activate(context: vscode.ExtensionContext): void {
 	// After a reload: the editor in front picks the first active card, once cards are known (a
 	// restored terminal is matched later, and outlines its card then: see onDidResolve).
 	view.onFirstDraw = outlineFront;
-	const fs = new HcFileSystemProvider(new HcFiles((method, params) => client.call(method, params)), store);
+	const hcFiles = new HcFiles((method, params) => client.call(method, params));
+	const fs = new HcFileSystemProvider(hcFiles, store);
 
 	// Background fetch follows VS Code's own: git.autofetch on, every git.autofetchPeriod seconds.
 	const readAutoFetch = () => {
@@ -111,6 +113,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		view,
 		title,
 		terminals,
+		new ImagePaste(terminals, client, hcFiles),
 		{ dispose: () => { store.dispose(); client.close(); execPool.close(); } },
 	);
 }
