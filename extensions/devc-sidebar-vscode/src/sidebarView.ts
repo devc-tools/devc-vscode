@@ -238,9 +238,12 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 					if (!row) {
 						break;
 					}
-					const yes = await vscode.window.showWarningMessage(`End ${row.label}?`, { modal: true, detail: "Ends this terminal's program." }, 'End');
+					const yes = await vscode.window.showWarningMessage(`End ${row.label}?`, { modal: true, detail: "Ends this terminal's program and removes it." }, 'End');
 					if (yes === 'End') {
+						// The core answers a kill only once the terminal has finished, so rm never meets a
+						// live one; without rm the finished record stays in `hc ls --all`.
 						await this.client.call('terminal.kill', { terminal: row.address });
+						await this.client.call('terminal.rm', { terminal: row.address });
 					}
 					break;
 				}
