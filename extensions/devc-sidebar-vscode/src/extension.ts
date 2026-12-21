@@ -12,6 +12,7 @@ import { HcFiles } from './hcFiles';
 import { ImagePaste } from './imagePaste';
 import type { Grouping, Scope } from './protocol';
 import { SidebarView } from './sidebarView';
+import { GitScm } from './scm';
 import { registerSplitCommands } from './splitCommands';
 import { Store } from './store';
 import { AttachTerminals } from './terminals';
@@ -68,6 +69,9 @@ export function activate(context: vscode.ExtensionContext): void {
 	// After a reload: the editor in front picks the first active card, once cards are known (a
 	// restored terminal is matched later, and outlines its card then: see onDidResolve).
 	view.onFirstDraw = outlineFront;
+	const gitContent = new GitContent(store);
+	const scm = new GitScm(store, gitContent, terminals, context.workspaceState);
+	view.openChanges = (t) => scm.open(t);
 	const hcFiles = new HcFiles((method, params) => client.call(method, params));
 	const fs = new HcFileSystemProvider(hcFiles, store);
 
@@ -101,7 +105,9 @@ export function activate(context: vscode.ExtensionContext): void {
 			}
 		}),
 		vscode.workspace.registerFileSystemProvider(FILES_SCHEME, fs, { isCaseSensitive: true }),
-		vscode.workspace.registerTextDocumentContentProvider(GIT_SCHEME, new GitContent(store)),
+		vscode.workspace.registerTextDocumentContentProvider(GIT_SCHEME, gitContent),
+		gitContent,
+		scm,
 		new ChangePoller(fs),
 		tree,
 		files,

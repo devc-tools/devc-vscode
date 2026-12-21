@@ -9,10 +9,8 @@ its `hc` has added (devc-sbx sandboxes, devc containers, SSH hosts), as a card p
   its branch shows only the branch), its machine (when the grouping mixes machines), and the git mark as devc
   web draws it: **● N** changes to commit, **↑N** to push, **↓N** to pull. Click a part to act
   on it, with git run on the card's machine (in a sandbox, in the sandbox): **↑** pushes (after
-  asking), **↓** pulls (fast-forward only), **●** opens every uncommitted change against HEAD,
-  untracked files included, in a multi-file diff. HEAD's side is read with `git show` there; the
-  other is the file as Files opens it (this computer's, or a sandbox folder mounted from here,
-  editable as a local file; any other, through herdr-core). Terminals outside any
+  asking), **↓** pulls (fast-forward only), **●** opens the checkout in Source Control (see
+  below). Terminals outside any
   repo get a **folder card** per working folder and machine (dashed, with the folder's parent
   where a repo card shows its branch); By repo boxes them as **Folders**, per machine. A
   terminal's folder is its foreground program's, so a card's terminals move with `cd`.
@@ -84,6 +82,38 @@ this computer.)
 Git (branch, changes, remotes) is read on the terminal's own machine through herdr-core (`machine.exec`), never on this
 computer for a sandbox's repo: when a folder is first seen, then at most every 20 s while the
 view is visible. Machines herdr-core cannot reach are marked **away**.
+
+## Source Control
+
+A card's **●** adds its checkout to VS Code's Source Control view, with git run on the card's
+machine through herdr-core (a sandbox's in the sandbox, another machine's there), so checkouts
+VS Code's own Git can't see work as its do. A checkout stays listed, over reloads, until **Close
+Repository** (in the view's **⋯**); one VS Code's Git already has (this computer's, in the
+workspace) is left to it, and ● just shows the view.
+
+- **Merge Changes**, **Staged Changes** and **Changes** (untracked files in Changes). Click a
+  file for its diff (staged: HEAD against the index; changed: the index against the file); its
+  buttons open it, stage, unstage or discard (after asking). A group's buttons act on all of it,
+  or show it in one multi-file diff; **View All Changes** at the top shows everything against HEAD.
+- **Commit** (⌘Enter in the message box, or ✓): commits what is staged; with nothing staged, asks
+  to stage everything first, as VS Code's Git does (`git.enableSmartCommit`,
+  `git.smartCommitChanges` and `git.postCommitCommand` are followed). An empty message box asks
+  for one. A merge's message fills the box; during a rebase, ⌘Enter continues it.
+- **⋯** has the rest: Commit (Staged / All / Amend), Undo Last Commit, Abort Merge or Rebase,
+  Continue Rebase; Stage / Unstage / Discard All; Sync, Pull, Pull (Rebase), Push, Push (Force with
+  Lease), Publish Branch, Fetch (Prune / All Remotes); Checkout to (branches, remote branches and
+  tags; offers to stash local changes in the way), Create Branch (From), Rename, Delete (force,
+  after asking, when not merged), Merge, Rebase; Stash (Include Untracked), Apply / Pop (latest or
+  picked), Drop, Drop All; Create / Delete / Push Tags; Add / Remove Remote; Open Terminal Here;
+  Show Git Log (every git command run, in the **devc Git** output).
+- The status bar shows the checkout's branch (click to check out) and sync (↓ ↑; Publish for a
+  branch with no upstream). Editors of its files get quick diff in the gutter, and its changed
+  files get letters (M, A, D, U, …) in the explorer and Files.
+
+Network commands run with `GIT_TERMINAL_PROMPT=0`: one that would ask for a password fails
+instead, saying why. Diffs and new editors open in the active tab group, even one VS Code locked
+for terminals. The view reads each checkout's status every 10 s while the window has focus, on
+saving a file, and after every action.
 
 ## Files
 

@@ -5,7 +5,7 @@ import * as vscode from 'vscode';
 import type { FilesView } from './filesView';
 import type { HcClient } from './hc';
 import { branchProblem, worktreePath } from './git';
-import { cardTarget, gitChanges, gitPull, gitPush, type GitTarget } from './gitActions';
+import { cardTarget, gitPull, gitPush, type GitTarget } from './gitActions';
 import { basename, buildBoxes, type Card, folderKey, idleRepos } from './model';
 import type { FromView, Grouping, Scope, ToView, ViewState } from './protocol';
 import type { Store } from './store';
@@ -36,6 +36,8 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 	onFirstDraw: (() => void) | undefined;
 	/** Set once both views exist. */
 	files: FilesView | undefined;
+	/** A card's ●: its checkout in Source Control. */
+	openChanges: ((t: GitTarget) => Promise<void>) | undefined;
 
 	constructor(
 		private readonly extensionUri: vscode.Uri,
@@ -189,6 +191,14 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 		void this.view?.webview.postMessage(msg);
 	}
 
+	private async gitAction(action: 'push' | 'pull' | 'changes', target: GitTarget): Promise<void> {
+		if (action === 'changes') {
+			await this.openChanges?.(target);
+		} else {
+			await (action === 'push' ? gitPush : gitPull)(this.store, target);
+		}
+	}
+
 	/** A Not in use checkout as git actions see it: only one Not in use lists, with counts read. */
 	private idleTarget(machine: string, folder: string): GitTarget | undefined {
 		const f = this.store.found.get(machine)?.find((x) => x.folder === folder);
@@ -299,7 +309,7 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 					if (card) {
 						const target = cardTarget(card, this.store);
 						if (target) {
-							await (m.action === 'push' ? gitPush : m.action === 'pull' ? gitPull : gitChanges)(this.store, target);
+							await this.gitAction(m.action, target);
 						}
 					}
 					break;
@@ -307,7 +317,7 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 				case 'idleGit': {
 					const target = this.idleTarget(m.machine, m.folder);
 					if (target) {
-						await (m.action === 'push' ? gitPush : m.action === 'pull' ? gitPull : gitChanges)(this.store, target);
+						await this.gitAction(m.action, target);
 					}
 					break;
 				}

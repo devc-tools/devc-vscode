@@ -188,3 +188,91 @@ export function parseStatuses(out: string): Map<string, Counts> {
 	}
 	return map;
 }
+
+/** A file in `git status --porcelain=v2`: its index (x) and work tree (y) states, '.' for none. */
+export interface StatusEntry {
+	kind: 'changed' | 'conflict' | 'untracked';
+	x: string;
+	y: string;
+	/** Relative to the top. */
+	path: string;
+	/** A rename's or copy's old path. */
+	from?: string;
+}
+
+export interface RepoStatus {
+	/** HEAD's commit; null before the first commit. */
+	oid: string | null;
+	/** null when detached. */
+	branch: string | null;
+	upstream: string | null;
+	ahead: number;
+	behind: number;
+	entries: StatusEntry[];
+	/** A merge or rebase stopped for conflicts (or to edit). */
+	state: 'merge' | 'rebase' | null;
+	/** MERGE_MSG, '#' lines and trailing blank lines dropped: the merge commit's message. */
+	mergeMessage: string;
+}
+
+/**
+ * A repo's state in one `machine.exec`: `sh -c REPO_STATUS_SCRIPT` in its top. Output:
+ * `git status --porcelain=v2 -z --branch --untracked-files=all`, `\x1e`, merge|rebase|'', `\x1e`, MERGE_MSG.
+ */
+export const REPO_STATUS_SCRIPT = [
+	'git status --porcelain=v2 -z --branch --untracked-files=all || exit 1',
+	'g=$(git rev-parse --git-dir)',
+	"printf '\\036'",
+	'if [ -d "$g/rebase-merge" ] || [ -d "$g/rebase-apply" ]; then printf rebase; elif [ -f "$g/MERGE_HEAD" ]; then printf merge; fi',
+	"printf '\\036'",
+	'[ -f "$g/MERGE_MSG" ] && cat "$g/MERGE_MSG"',
+	'exit 0',
+].join('\n');
+
+/** The `n`th space from the start: a v2 entry's path follows a fixed number of fields. */
+function afterFields(line: string, n: number): string {
+	let at = -1;
+	for (let i = 0; i < n; i++) {
+		at = line.indexOf(' ', at + 1);
+		if (at < 0) {
+			return '';
+		}
+	}
+	return line.slice(at + 1);
+}
+
+export function parseRepoStatus(out: string): RepoStatus {
+	const [z = '', state = '', msg = ''] = out.split('\x1e');
+	const s: RepoStatus = { oid: null, branch: null, upstream: null, ahead: 0, behind: 0, entries: [], state: state === 'merge' || state === 'rebase' ? state : null, mergeMessage: '' };
+	const parts = z.split('\0');
+	for (let i = 0; i < parts.length; i++) {
+		const e = parts[i];
+		if (e.startsWith('# ')) {
+			const [key, ...rest] = e.slice(2).split(' ');
+			const v = rest.join(' ');
+			if (key === 'branch.oid') {
+				s.oid = v === '(initial)' ? null : v;
+			} else if (key === 'branch.head') {
+				s.branch = v === '(detached)' ? null : v;
+			} else if (key === 'branch.upstream') {
+				s.upstream = v;
+			} else if (key === 'branch.ab') {
+				const m = /^\+(\d+) -(\d+)$/.exec(v);
+				if (m) {
+					s.ahead = Number(m[1]);
+					s.behind = Number(m[2]);
+				}
+			}
+		} else if (e.startsWith('1 ')) {
+			s.entries.push({ kind: 'changed', x: e[2], y: e[3], path: afterFields(e, 8) });
+		} else if (e.startsWith('2 ')) {
+			s.entries.push({ kind: 'changed', x: e[2], y: e[3], path: afterFields(e, 9), from: parts[++i] });
+		} else if (e.startsWith('u ')) {
+			s.entries.push({ kind: 'conflict', x: e[2], y: e[3], path: afterFields(e, 10) });
+		} else if (e.startsWith('? ')) {
+			s.entries.push({ kind: 'untracked', x: '?', y: '?', path: e.slice(2) });
+		}
+	}
+	s.mergeMessage = msg.split('\n').filter((l) => !l.startsWith('#')).join('\n').trim();
+	return s;
+}

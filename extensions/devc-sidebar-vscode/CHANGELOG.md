@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Source Control: a card's ● adds its checkout to VS Code's Source Control view, git run on its machine (sandboxes included): Merge / Staged / Changes with stage, unstage and discard, commit (smart commit, amend, undo), pull, push, sync, publish, fetch, branches (checkout, create, rename, delete, merge, rebase), stash, tags, remotes, a status bar branch and sync, quick diff and file decorations. It replaces the ● multi-file diff, which is now View All Changes there. Diffs open in the active tab group, even one locked for terminals.
 - ⌘V pastes an image into a herdr-core terminal (macOS): saved on the terminal's machine under `/tmp/devc-paste` and pasted as its path, which Claude Code takes as the image. Pastes older than a day are removed as new ones come.
 - A clicked terminal opens in an editor tab; `devcSidebar.terminalLocation: "panel"` keeps the terminal panel.
 - By machine: This computer is pinned to the bottom of the view, as tall as it needs (at most half); the machines above scroll on their own.

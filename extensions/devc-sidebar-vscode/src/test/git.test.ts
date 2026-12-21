@@ -1,5 +1,5 @@
 import * as assert from 'node:assert';
-import { branchProblem, normalizeRemote, parseChanged, parseStatuses, parseRemotes, parseStatus, readGit, repoName, worktreePath, type Exec } from '../git';
+import { branchProblem, normalizeRemote, parseChanged, parseRepoStatus, parseStatuses, parseRemotes, parseStatus, readGit, repoName, worktreePath, type Exec } from '../git';
 
 suite('git', () => {
 	test('repoName', () => {
@@ -86,5 +86,28 @@ suite('git', () => {
 			['/w/a', { ahead: 2, behind: 1, changes: 2 }],
 			['/w/clean', { ahead: 0, behind: 0, changes: 0 }],
 		]);
+	});
+	test('parseRepoStatus: v2 entries, branch, merge state', () => {
+		// Real output: a staged rename, a modified path with a space, added then modified, untracked.
+		const z = '# branch.oid 6030|# branch.head main|# branch.upstream origin/main|# branch.ab +2 -1|'
+			+ '2 R. N... 100644 100644 100644 7898 7898 R100 a2|a|'
+			+ '1 .M N... 100644 100644 100644 6178 6178 b c|'
+			+ '1 AM N... 000000 100644 100644 0000 b478 st|'
+			+ 'u UU N... 100644 100644 100644 100644 1 2 3 x y|? new|';
+		const s = parseRepoStatus(z.replace(/\|/g, '\0') + '\x1emerge\x1eMerge branch x\n\n# Conflicts:\n#\tx y\n');
+		assert.deepStrictEqual(s, {
+			oid: '6030', branch: 'main', upstream: 'origin/main', ahead: 2, behind: 1, state: 'merge', mergeMessage: 'Merge branch x',
+			entries: [
+				{ kind: 'changed', x: 'R', y: '.', path: 'a2', from: 'a' },
+				{ kind: 'changed', x: '.', y: 'M', path: 'b c' },
+				{ kind: 'changed', x: 'A', y: 'M', path: 'st' },
+				{ kind: 'conflict', x: 'U', y: 'U', path: 'x y' },
+				{ kind: 'untracked', x: '?', y: '?', path: 'new' },
+			],
+		});
+		const fresh = parseRepoStatus('# branch.oid (initial)\0# branch.head main\0\x1e\x1e');
+		assert.strictEqual(fresh.oid, null);
+		assert.strictEqual(fresh.branch, 'main');
+		assert.strictEqual(parseRepoStatus('# branch.oid 1\0# branch.head (detached)\0').branch, null);
 	});
 });

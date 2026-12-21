@@ -1,33 +1,35 @@
-// A card's git mark as actions: ↑ pushes, ↓ pulls (fast-forward only), ● shows the uncommitted
-// changes in a multi-file diff. git runs on the card's machine (in a sandbox, in the sandbox), as
-// the mark's own git does. A diff's left side is HEAD's copy, read with `git show` there
-// (`hc-git:`); its right side is the file as the Files view opens it: this computer's (or a
-// sandbox folder mounted from here) as `file:`, so it can be edited, else `hc-files:`.
+// A card's git mark as actions: ↑ pushes, ↓ pulls (fast-forward only); ● opens the checkout in
+// Source Control (scm.ts). git runs on the card's machine (in a sandbox, in the sandbox), as the
+// mark's own git does. A file's committed or staged copy is read with `git show` there (`hc-git:`).
 
 import * as vscode from 'vscode';
-import { fileUri } from './filesView';
-import { parseChanged } from './git';
 import type { Card } from './model';
 import type { Store } from './store';
 
 export const GIT_SCHEME = 'hc-git';
 
 /** `hc-git:<path>?<query>`: a file's content at a commit, read on its machine. */
-interface GitRef {
+export interface GitRef {
 	machine: string | null;
 	top: string;
-	/** A commit id, so a document cached by VS Code is never a stale HEAD's; '' for no content. */
+	/**
+	 * A commit id, so a document cached by VS Code is never a stale HEAD's; ':' for the index
+	 * (GitContent.changed tells open ones to read again); '' for no content.
+	 */
 	commit: string;
 	/** Relative to `top`. */
 	path: string;
 }
 
-function gitUri(ref: GitRef): vscode.Uri {
+export function gitUri(ref: GitRef): vscode.Uri {
 	// The path's own, for the tab's name and language.
 	return vscode.Uri.from({ scheme: GIT_SCHEME, path: `${ref.top}/${ref.path}`, query: JSON.stringify(ref) });
 }
 
-export class GitContent implements vscode.TextDocumentContentProvider {
+export class GitContent implements vscode.TextDocumentContentProvider, vscode.Disposable {
+	private readonly emitter = new vscode.EventEmitter<vscode.Uri>();
+	readonly onDidChange = this.emitter.event;
+
 	constructor(private readonly store: Store) {}
 
 	async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
@@ -35,8 +37,25 @@ export class GitContent implements vscode.TextDocumentContentProvider {
 		if (!ref.commit) {
 			return '';
 		}
-		const r = await this.store.exec(['git', 'show', `${ref.commit}:${ref.path}`], ref.top, ref.machine, 30);
+		const spec = ref.commit === ':' ? `:${ref.path}` : `${ref.commit}:${ref.path}`;
+		const r = await this.store.exec(['git', 'show', spec], ref.top, ref.machine, 30);
 		return r.code === 0 ? r.stdout : '';
+	}
+
+	/** A checkout's index may have changed: its open index copies read again. */
+	changed(machine: string | null, top: string): void {
+		for (const doc of vscode.workspace.textDocuments) {
+			if (doc.uri.scheme === GIT_SCHEME) {
+				const ref = JSON.parse(doc.uri.query) as GitRef;
+				if (ref.commit === ':' && ref.machine === machine && ref.top === top) {
+					this.emitter.fire(doc.uri);
+				}
+			}
+		}
+	}
+
+	dispose(): void {
+		this.emitter.dispose();
 	}
 }
 
@@ -102,31 +121,25 @@ export async function gitPull(store: Store, c: GitTarget): Promise<void> {
 	await run(store, c, ['git', 'pull', '--ff-only'], 'Pulling');
 }
 
-/** ●: every uncommitted change against HEAD, untracked files included, in one multi-file diff. */
-export async function gitChanges(store: Store, c: GitTarget): Promise<void> {
-	const top = c.top;
-	const [head, status] = await Promise.all([
-		store.exec(['git', 'rev-parse', '--verify', '-q', 'HEAD'], top, c.machine, 15),
-		store.exec(['git', 'status', '--porcelain=v1', '-z', '--untracked-files=all'], top, c.machine, 30),
-	]);
-	if (status.code !== 0) {
-		failed('git status', c, status.stderr);
+/**
+ * Opens an editor in the active tab group even when it holds terminals: VS Code locks a group
+ * made for a terminal editor (`workbench.editor.autoLockGroups`, on for terminals by default),
+ * and opens anything else in a new group beside it. The lock can't be read, so a group with a
+ * terminal is taken to be locked: unlocked for the open, locked again after.
+ */
+export async function inActiveGroup(open: () => Thenable<unknown>): Promise<void> {
+	const locks = vscode.workspace.getConfiguration('workbench.editor').get<Record<string, boolean>>('autoLockGroups') ?? {};
+	const group = vscode.window.tabGroups.activeTabGroup;
+	const locked = locks.terminalEditor !== false && vscode.window.tabGroups.all.length > 1
+		&& group.tabs.some((t) => t.input instanceof vscode.TabInputTerminal);
+	if (!locked) {
+		await open();
 		return;
 	}
-	// No commits yet: everything is new.
-	const commit = head.code === 0 ? head.stdout.trim() : '';
-	const changed = parseChanged(status.stdout);
-	if (!changed.length) {
-		void vscode.window.showInformationMessage(`No uncommitted changes in ${where(c)}.`);
-		c.recheck();
-		return;
+	await vscode.commands.executeCommand('workbench.action.unlockEditorGroup');
+	try {
+		await open();
+	} finally {
+		await vscode.commands.executeCommand('workbench.action.lockEditorGroup');
 	}
-	const empty = (path: string) => gitUri({ machine: c.machine, top, commit: '', path });
-	const resources = changed.map((f) => {
-		const file = fileUri(c.machine, `${top}/${f.path}`, store.sandboxList);
-		const left = f.added ? empty(f.path) : gitUri({ machine: c.machine, top, commit, path: f.from ?? f.path });
-		const right = f.deleted ? empty(f.path) : file;
-		return [file, left, right];
-	});
-	await vscode.commands.executeCommand('vscode.changes', `Changes · ${where(c)}${c.branch ? ` (${c.branch})` : ''}`, resources);
 }

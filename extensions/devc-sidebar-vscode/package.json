@@ -156,6 +156,293 @@
         "title": "Split (Same Folder)",
         "category": "devc Sidebar",
         "icon": "$(split-horizontal)"
+      },
+      {
+        "command": "devcSidebar.scm.openChange",
+        "title": "Open Changes",
+        "category": "devc Git",
+        "icon": "$(compare-changes)"
+      },
+      {
+        "command": "devcSidebar.scm.openFile",
+        "title": "Open File",
+        "category": "devc Git",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "devcSidebar.scm.stage",
+        "title": "Stage Changes",
+        "category": "devc Git",
+        "icon": "$(add)"
+      },
+      {
+        "command": "devcSidebar.scm.unstage",
+        "title": "Unstage Changes",
+        "category": "devc Git",
+        "icon": "$(remove)"
+      },
+      {
+        "command": "devcSidebar.scm.discard",
+        "title": "Discard Changes",
+        "category": "devc Git",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "devcSidebar.scm.stageGroup",
+        "title": "Stage All Changes",
+        "category": "devc Git",
+        "icon": "$(add)"
+      },
+      {
+        "command": "devcSidebar.scm.unstageGroup",
+        "title": "Unstage All Changes",
+        "category": "devc Git",
+        "icon": "$(remove)"
+      },
+      {
+        "command": "devcSidebar.scm.discardGroup",
+        "title": "Discard All Changes",
+        "category": "devc Git",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "devcSidebar.scm.viewGroup",
+        "title": "View Changes",
+        "category": "devc Git",
+        "icon": "$(diff-multiple)"
+      },
+      {
+        "command": "devcSidebar.scm.stageAll",
+        "title": "Stage All Changes",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.unstageAll",
+        "title": "Unstage All Changes",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.discardAll",
+        "title": "Discard All Changes",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.refresh",
+        "title": "Refresh",
+        "category": "devc Git",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "devcSidebar.scm.viewAll",
+        "title": "View All Changes",
+        "category": "devc Git",
+        "icon": "$(diff-multiple)"
+      },
+      {
+        "command": "devcSidebar.scm.commit",
+        "title": "Commit",
+        "category": "devc Git",
+        "icon": "$(check)"
+      },
+      {
+        "command": "devcSidebar.scm.commitStaged",
+        "title": "Commit Staged",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.commitAll",
+        "title": "Commit All",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.commitAmend",
+        "title": "Commit (Amend)",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.commitStagedAmend",
+        "title": "Commit Staged (Amend)",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.commitAllAmend",
+        "title": "Commit All (Amend)",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.undoCommit",
+        "title": "Undo Last Commit",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.abort",
+        "title": "Abort Merge or Rebase",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.continueRebase",
+        "title": "Continue Rebase",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.pull",
+        "title": "Pull",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.pullRebase",
+        "title": "Pull (Rebase)",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.push",
+        "title": "Push",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.pushForce",
+        "title": "Push (Force with Lease)",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.sync",
+        "title": "Sync",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.publish",
+        "title": "Publish Branch…",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.fetch",
+        "title": "Fetch",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.fetchPrune",
+        "title": "Fetch (Prune)",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.fetchAll",
+        "title": "Fetch From All Remotes",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.checkout",
+        "title": "Checkout to…",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.branch",
+        "title": "Create Branch…",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.branchFrom",
+        "title": "Create Branch From…",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.renameBranch",
+        "title": "Rename Branch…",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.deleteBranch",
+        "title": "Delete Branch…",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.merge",
+        "title": "Merge…",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.rebase",
+        "title": "Rebase Branch…",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.stash",
+        "title": "Stash",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.stashUntracked",
+        "title": "Stash (Include Untracked)",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.stashPopLatest",
+        "title": "Pop Latest Stash",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.stashPop",
+        "title": "Pop Stash…",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.stashApplyLatest",
+        "title": "Apply Latest Stash",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.stashApply",
+        "title": "Apply Stash…",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.stashDrop",
+        "title": "Drop Stash…",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.stashDropAll",
+        "title": "Drop All Stashes…",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.tag",
+        "title": "Create Tag…",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.deleteTag",
+        "title": "Delete Tag…",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.pushTags",
+        "title": "Push Tags",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.addRemote",
+        "title": "Add Remote…",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.removeRemote",
+        "title": "Remove Remote…",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.terminal",
+        "title": "Open Terminal Here",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.close",
+        "title": "Close Repository",
+        "category": "devc Git"
+      },
+      {
+        "command": "devcSidebar.scm.showLog",
+        "title": "Show Git Log",
+        "category": "devc Git"
       }
     ],
     "menus": {
@@ -287,6 +574,42 @@
         {
           "command": "devcSidebar.terminal.split",
           "when": "devcSidebar.hcTerminal"
+        },
+        {
+          "command": "devcSidebar.scm.openChange",
+          "when": "false"
+        },
+        {
+          "command": "devcSidebar.scm.openFile",
+          "when": "false"
+        },
+        {
+          "command": "devcSidebar.scm.stage",
+          "when": "false"
+        },
+        {
+          "command": "devcSidebar.scm.unstage",
+          "when": "false"
+        },
+        {
+          "command": "devcSidebar.scm.discard",
+          "when": "false"
+        },
+        {
+          "command": "devcSidebar.scm.stageGroup",
+          "when": "false"
+        },
+        {
+          "command": "devcSidebar.scm.unstageGroup",
+          "when": "false"
+        },
+        {
+          "command": "devcSidebar.scm.discardGroup",
+          "when": "false"
+        },
+        {
+          "command": "devcSidebar.scm.viewGroup",
+          "when": "false"
         }
       ],
       "terminal/context": [
@@ -304,6 +627,350 @@
           "command": "devcSidebar.terminal.split",
           "when": "devcSidebar.hcTerminal && !terminalEditorFocus",
           "group": "0_devcSidebar@1"
+        }
+      ],
+      "devcSidebar.scm.menu.commit": [
+        {
+          "command": "devcSidebar.scm.commit",
+          "group": "0_g@1"
+        },
+        {
+          "command": "devcSidebar.scm.commitStaged",
+          "group": "0_g@2"
+        },
+        {
+          "command": "devcSidebar.scm.commitAll",
+          "group": "0_g@3"
+        },
+        {
+          "command": "devcSidebar.scm.commitAmend",
+          "group": "1_g@1"
+        },
+        {
+          "command": "devcSidebar.scm.commitStagedAmend",
+          "group": "1_g@2"
+        },
+        {
+          "command": "devcSidebar.scm.commitAllAmend",
+          "group": "1_g@3"
+        },
+        {
+          "command": "devcSidebar.scm.undoCommit",
+          "group": "2_g@1"
+        },
+        {
+          "command": "devcSidebar.scm.abort",
+          "group": "3_g@1"
+        },
+        {
+          "command": "devcSidebar.scm.continueRebase",
+          "group": "3_g@2"
+        }
+      ],
+      "devcSidebar.scm.menu.changes": [
+        {
+          "command": "devcSidebar.scm.stageAll",
+          "group": "0_g@1"
+        },
+        {
+          "command": "devcSidebar.scm.unstageAll",
+          "group": "0_g@2"
+        },
+        {
+          "command": "devcSidebar.scm.discardAll",
+          "group": "0_g@3"
+        }
+      ],
+      "devcSidebar.scm.menu.pullpush": [
+        {
+          "command": "devcSidebar.scm.sync",
+          "group": "0_g@1"
+        },
+        {
+          "command": "devcSidebar.scm.pull",
+          "group": "1_g@1"
+        },
+        {
+          "command": "devcSidebar.scm.pullRebase",
+          "group": "1_g@2"
+        },
+        {
+          "command": "devcSidebar.scm.push",
+          "group": "2_g@1"
+        },
+        {
+          "command": "devcSidebar.scm.pushForce",
+          "group": "2_g@2"
+        },
+        {
+          "command": "devcSidebar.scm.publish",
+          "group": "2_g@3"
+        },
+        {
+          "command": "devcSidebar.scm.fetch",
+          "group": "3_g@1"
+        },
+        {
+          "command": "devcSidebar.scm.fetchPrune",
+          "group": "3_g@2"
+        },
+        {
+          "command": "devcSidebar.scm.fetchAll",
+          "group": "3_g@3"
+        }
+      ],
+      "devcSidebar.scm.menu.branch": [
+        {
+          "command": "devcSidebar.scm.checkout",
+          "group": "0_g@1"
+        },
+        {
+          "command": "devcSidebar.scm.branch",
+          "group": "1_g@1"
+        },
+        {
+          "command": "devcSidebar.scm.branchFrom",
+          "group": "1_g@2"
+        },
+        {
+          "command": "devcSidebar.scm.renameBranch",
+          "group": "1_g@3"
+        },
+        {
+          "command": "devcSidebar.scm.deleteBranch",
+          "group": "1_g@4"
+        },
+        {
+          "command": "devcSidebar.scm.merge",
+          "group": "2_g@1"
+        },
+        {
+          "command": "devcSidebar.scm.rebase",
+          "group": "2_g@2"
+        }
+      ],
+      "devcSidebar.scm.menu.stash": [
+        {
+          "command": "devcSidebar.scm.stash",
+          "group": "0_g@1"
+        },
+        {
+          "command": "devcSidebar.scm.stashUntracked",
+          "group": "0_g@2"
+        },
+        {
+          "command": "devcSidebar.scm.stashApplyLatest",
+          "group": "1_g@1"
+        },
+        {
+          "command": "devcSidebar.scm.stashApply",
+          "group": "1_g@2"
+        },
+        {
+          "command": "devcSidebar.scm.stashPopLatest",
+          "group": "1_g@3"
+        },
+        {
+          "command": "devcSidebar.scm.stashPop",
+          "group": "1_g@4"
+        },
+        {
+          "command": "devcSidebar.scm.stashDrop",
+          "group": "2_g@1"
+        },
+        {
+          "command": "devcSidebar.scm.stashDropAll",
+          "group": "2_g@2"
+        }
+      ],
+      "devcSidebar.scm.menu.tags": [
+        {
+          "command": "devcSidebar.scm.tag",
+          "group": "0_g@1"
+        },
+        {
+          "command": "devcSidebar.scm.deleteTag",
+          "group": "0_g@2"
+        },
+        {
+          "command": "devcSidebar.scm.pushTags",
+          "group": "0_g@3"
+        }
+      ],
+      "devcSidebar.scm.menu.remote": [
+        {
+          "command": "devcSidebar.scm.addRemote",
+          "group": "0_g@1"
+        },
+        {
+          "command": "devcSidebar.scm.removeRemote",
+          "group": "0_g@2"
+        }
+      ],
+      "scm/title": [
+        {
+          "command": "devcSidebar.scm.commit",
+          "group": "navigation",
+          "when": "scmProvider == devc"
+        },
+        {
+          "command": "devcSidebar.scm.viewAll",
+          "group": "navigation",
+          "when": "scmProvider == devc"
+        },
+        {
+          "command": "devcSidebar.scm.refresh",
+          "group": "navigation",
+          "when": "scmProvider == devc"
+        },
+        {
+          "submenu": "devcSidebar.scm.menu.commit",
+          "group": "1_main@1",
+          "when": "scmProvider == devc"
+        },
+        {
+          "submenu": "devcSidebar.scm.menu.changes",
+          "group": "1_main@2",
+          "when": "scmProvider == devc"
+        },
+        {
+          "submenu": "devcSidebar.scm.menu.pullpush",
+          "group": "1_main@3",
+          "when": "scmProvider == devc"
+        },
+        {
+          "submenu": "devcSidebar.scm.menu.branch",
+          "group": "1_main@4",
+          "when": "scmProvider == devc"
+        },
+        {
+          "submenu": "devcSidebar.scm.menu.stash",
+          "group": "1_main@5",
+          "when": "scmProvider == devc"
+        },
+        {
+          "submenu": "devcSidebar.scm.menu.tags",
+          "group": "1_main@6",
+          "when": "scmProvider == devc"
+        },
+        {
+          "submenu": "devcSidebar.scm.menu.remote",
+          "group": "1_main@7",
+          "when": "scmProvider == devc"
+        },
+        {
+          "command": "devcSidebar.scm.terminal",
+          "group": "2_other@1",
+          "when": "scmProvider == devc"
+        },
+        {
+          "command": "devcSidebar.scm.showLog",
+          "group": "2_other@2",
+          "when": "scmProvider == devc"
+        },
+        {
+          "command": "devcSidebar.scm.close",
+          "group": "2_other@3",
+          "when": "scmProvider == devc"
+        }
+      ],
+      "scm/resourceGroup/context": [
+        {
+          "command": "devcSidebar.scm.stageGroup",
+          "group": "inline",
+          "when": "scmProvider == devc && scmResourceGroup == merge"
+        },
+        {
+          "command": "devcSidebar.scm.viewGroup",
+          "group": "inline@1",
+          "when": "scmProvider == devc && scmResourceGroup == staged"
+        },
+        {
+          "command": "devcSidebar.scm.unstageGroup",
+          "group": "inline@2",
+          "when": "scmProvider == devc && scmResourceGroup == staged"
+        },
+        {
+          "command": "devcSidebar.scm.viewGroup",
+          "group": "inline@1",
+          "when": "scmProvider == devc && scmResourceGroup == changes"
+        },
+        {
+          "command": "devcSidebar.scm.discardGroup",
+          "group": "inline@2",
+          "when": "scmProvider == devc && scmResourceGroup == changes"
+        },
+        {
+          "command": "devcSidebar.scm.stageGroup",
+          "group": "inline@3",
+          "when": "scmProvider == devc && scmResourceGroup == changes"
+        },
+        {
+          "command": "devcSidebar.scm.stageGroup",
+          "group": "1_modification",
+          "when": "scmProvider == devc && scmResourceGroup == merge"
+        },
+        {
+          "command": "devcSidebar.scm.unstageGroup",
+          "group": "1_modification",
+          "when": "scmProvider == devc && scmResourceGroup == staged"
+        },
+        {
+          "command": "devcSidebar.scm.stageGroup",
+          "group": "1_modification@1",
+          "when": "scmProvider == devc && scmResourceGroup == changes"
+        },
+        {
+          "command": "devcSidebar.scm.discardGroup",
+          "group": "1_modification@2",
+          "when": "scmProvider == devc && scmResourceGroup == changes"
+        }
+      ],
+      "scm/resourceState/context": [
+        {
+          "command": "devcSidebar.scm.openFile",
+          "group": "inline@1",
+          "when": "scmProvider == devc && (scmResourceState == merge || scmResourceState == staged || scmResourceState == changes || scmResourceState == untracked)"
+        },
+        {
+          "command": "devcSidebar.scm.discard",
+          "group": "inline@2",
+          "when": "scmProvider == devc && (scmResourceState == changes || scmResourceState == untracked)"
+        },
+        {
+          "command": "devcSidebar.scm.stage",
+          "group": "inline@3",
+          "when": "scmProvider == devc && (scmResourceState == changes || scmResourceState == untracked || scmResourceState == merge)"
+        },
+        {
+          "command": "devcSidebar.scm.unstage",
+          "group": "inline@3",
+          "when": "scmProvider == devc && (scmResourceState == staged)"
+        },
+        {
+          "command": "devcSidebar.scm.openChange",
+          "group": "navigation@1",
+          "when": "scmProvider == devc && (scmResourceState == staged || scmResourceState == changes)"
+        },
+        {
+          "command": "devcSidebar.scm.openFile",
+          "group": "navigation@2",
+          "when": "scmProvider == devc && (scmResourceState == merge || scmResourceState == staged || scmResourceState == changes || scmResourceState == untracked)"
+        },
+        {
+          "command": "devcSidebar.scm.stage",
+          "group": "1_modification@1",
+          "when": "scmProvider == devc && (scmResourceState == changes || scmResourceState == untracked || scmResourceState == merge)"
+        },
+        {
+          "command": "devcSidebar.scm.unstage",
+          "group": "1_modification@1",
+          "when": "scmProvider == devc && (scmResourceState == staged)"
+        },
+        {
+          "command": "devcSidebar.scm.discard",
+          "group": "1_modification@2",
+          "when": "scmProvider == devc && (scmResourceState == changes || scmResourceState == untracked)"
         }
       ]
     },
@@ -372,6 +1039,36 @@
           "label": "${authority} › ${path}",
           "separator": "/"
         }
+      }
+    ],
+    "submenus": [
+      {
+        "id": "devcSidebar.scm.menu.commit",
+        "label": "Commit"
+      },
+      {
+        "id": "devcSidebar.scm.menu.changes",
+        "label": "Changes"
+      },
+      {
+        "id": "devcSidebar.scm.menu.pullpush",
+        "label": "Pull, Push"
+      },
+      {
+        "id": "devcSidebar.scm.menu.branch",
+        "label": "Branch"
+      },
+      {
+        "id": "devcSidebar.scm.menu.stash",
+        "label": "Stash"
+      },
+      {
+        "id": "devcSidebar.scm.menu.tags",
+        "label": "Tags"
+      },
+      {
+        "id": "devcSidebar.scm.menu.remote",
+        "label": "Remote"
       }
     ]
   },
