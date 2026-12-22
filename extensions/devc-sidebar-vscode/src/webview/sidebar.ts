@@ -7,7 +7,7 @@
 // card (last clicked, its terminal focused, or holding the active tab's file) is outlined.
 
 import { agentMarkPaths, markForApp } from '../agentMarks';
-import type { BoxView, CardView, FilesRoot, FromView, Grouping, IdleItemView, IdleView, LabelPart, RowView, Scope, ToView, ViewState } from '../protocol';
+import type { BoxView, CardView, FilesRoot, FromView, Grouping, IdleItemView, IdleRepoView, IdleView, LabelPart, RowView, Scope, ToView, ViewState } from '../protocol';
 
 declare function acquireVsCodeApi(): { postMessage(msg: FromView): void };
 const vscode = acquireVsCodeApi();
@@ -236,7 +236,7 @@ function boxEl(b: BoxView, folded: boolean, away: string | undefined, s: ViewSta
 	return h('div', { class: `box${folded ? ' folded' : ''}` }, head, folded ? null : h('div', { class: 'box-cards' }, ...cards()));
 }
 
-/** A Not in use checkout, as an In use card with no terminals: + starts one; New worktree as on a card. */
+/** A Sandboxes checkout, as an In use card with no terminals: + starts one; New worktree as on a card. */
 function idleCard(machine: string, it: IdleItemView): HTMLElement {
 	const head = h('div', { class: 'row card-head idle', title: `${it.folder}\nNo terminals` },
 		cardLabel(it.name, it.sub),
@@ -246,9 +246,13 @@ function idleCard(machine: string, it: IdleItemView): HTMLElement {
 	return h('section', { class: 'card empty-card idle-card' }, head);
 }
 
-/** The keys Not in use folds by: the section (open when listed in idleOpen) and a machine's group in it. */
+/**
+ * The keys Sandboxes folds by: the section (open when listed in idleOpen), a machine's group in it
+ * and a repo's group in that.
+ */
 const IDLE_KEY = '*';
 const idleGroupKey = (machine: string): string => `idle:${machine}`;
+const idleRepoKey = (machine: string, repo: string): string => `idle:${machine}/${repo}`;
 
 /** An accordion heading as This computer's: chevron, icon, label, count (folded only), then any extra. */
 function sectionHead(key: string, open: boolean, iconName: string, label: string, tip: string, count: number, onToggle: () => void, cls = '', extra: Child = null): HTMLElement {
@@ -270,31 +274,41 @@ function sectionHead(key: string, open: boolean, iconName: string, label: string
 }
 
 /**
- * Not in use: devc machines' checkouts under /workspaces with no card, a section of its own above
- * This computer, folded until opened. More than one machine: a group per machine, open by default.
+ * Sandboxes: devc machines' checkouts under /workspaces with no card, a section of its own above
+ * This computer, folded until opened, a box per repo (open by default). More than one machine: a
+ * group per machine, open by default.
  */
 function idleSectionEl(s: ViewState): HTMLElement | null {
-	const machines = s.idle.filter((v) => v.items.length);
+	const machines = s.idle.filter((v) => v.repos.length);
 	if (!machines.length) {
 		return null;
 	}
 	const open = s.idleOpen.includes(IDLE_KEY);
-	const count = machines.reduce((n, v) => n + v.items.length, 0);
+	const countOf = (v: IdleView) => v.repos.reduce((n, r) => n + r.items.length, 0);
+	const count = machines.reduce((n, v) => n + countOf(v), 0);
 	const one = machines.length === 1 ? machines[0].machine : null;
-	const head = sectionHead(`idle:${IDLE_KEY}`, open, 'workspaces', one ? `Not in use · ${one}` : 'Not in use',
+	const head = sectionHead(`idle:${IDLE_KEY}`, open, 'workspaces', one ? `Sandboxes · ${one}` : 'Sandboxes',
 		'Repos and worktrees under /workspaces with no terminals', count,
 		() => send({ type: 'toggleIdle', machine: IDLE_KEY }), 'host-head');
 	let body: HTMLElement | null = null;
 	if (open) {
-		const list = (v: IdleView) => h('div', { class: 'box-cards' }, ...v.items.map((it) => idleCard(v.machine, it)));
+		const folds = new Set(s.folded);
+		const repoBox = (machine: string, r: IdleRepoView) => {
+			const key = idleRepoKey(machine, r.repo);
+			const folded = folds.has(key);
+			const group = sectionHead(key, !folded, 'repoBox', r.repo, `${r.repo} on ${machine}`, r.items.length,
+				() => send({ type: 'toggleBox', key }));
+			return h('div', { class: `box${folded ? ' folded' : ''}` }, group,
+				folded ? null : h('div', { class: 'box-cards' }, ...r.items.map((it) => idleCard(machine, it))));
+		};
+		const list = (v: IdleView) => h('div', { class: 'box-cards' }, ...v.repos.map((r) => repoBox(v.machine, r)));
 		if (one) {
 			body = list(machines[0]);
 		} else {
-			const folds = new Set(s.folded);
 			body = h('div', { class: 'box-cards' }, ...machines.map((v) => {
 				const key = idleGroupKey(v.machine);
 				const folded = folds.has(key);
-				const group = sectionHead(key, !folded, 'machine', v.machine, `${v.machine}: repos and worktrees under /workspaces with no terminals`, v.items.length,
+				const group = sectionHead(key, !folded, 'machine', v.machine, `${v.machine}: repos and worktrees under /workspaces with no terminals`, countOf(v),
 					() => send({ type: 'toggleBox', key }));
 				return h('div', { class: `box${folded ? ' folded' : ''}` }, group, folded ? null : list(v));
 			}));
@@ -371,7 +385,7 @@ function render(): void {
 	app.append(header(state.group, state.scope, state.filesRoot));
 	const s = state;
 	const folded = new Set(s.folded);
-	// Machines scroll in the main pane; Not in use, then This computer, are sections of their own at
+	// Machines scroll in the main pane; Sandboxes, then This computer, are sections of their own at
 	// the bottom, each as tall as it needs (at most part of the view), so host and sandbox cards never mix.
 	const main = h('div', { class: 'pane main', 'data-pane': 'main' });
 	const bottom = h('div', { class: 'pane bottom', 'data-pane': 'bottom' });

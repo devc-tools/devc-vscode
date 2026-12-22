@@ -277,7 +277,7 @@ export function parseChanged(z: string): Changed[] {
 }
 
 /**
- * Every folder's `git status` in one `machine.exec` (Not in use): `sh -c IDLE_STATUS_SCRIPT sh <folder>...`.
+ * Every folder's `git status` in one `machine.exec` (Sandboxes): `sh -c IDLE_STATUS_SCRIPT sh <folder>...`.
  * Each folder's status follows a line of `\x1e<folder>`; a folder git can't read has none.
  */
 export const IDLE_STATUS_SCRIPT = `for d; do printf '\\036%s\\n' "$d"; git -C "$d" status --porcelain=v2 --branch 2>/dev/null; done; exit 0`;

@@ -11,9 +11,9 @@ import { buildCards, discoverable, DISCOVER_SCRIPT, folderKey, type Found, parse
 const RECHECK_MS = 20000;
 const AT_ONCE = 6;
 const MACHINES_MS = 5000;
-/** How often a machine's /workspaces is searched again for checkouts (Not in use). */
+/** How often a machine's /workspaces is searched again for checkouts (Sandboxes). */
 const DISCOVER_MS = 5 * 60 * 1000;
-/** How often Not in use's git is read again, while it is open and the view shows. */
+/** How often The Sandboxes section's git is read again, while it is open and the view shows. */
 const IDLE_GIT_MS = 60000;
 
 export interface StoreHandlers {
@@ -50,9 +50,9 @@ export class Store {
 	readonly found = new Map<string, Found[]>();
 	private readonly foundAt = new Map<string, number>();
 	private readonly finding = new Set<string>();
-	/** Not in use's git counts, by folderKey: read only for the folders the view asks for. */
+	/** The Sandboxes section's git counts, by folderKey: read only for the folders the view asks for. */
 	readonly idleGit = new Map<string, Counts>();
-	/** The folders Not in use shows open, per machine (none while it is folded). */
+	/** The folders Sandboxes shows open, per machine (none while it is folded). */
 	private idleFolders = new Map<string, string[]>();
 	private readonly idleAt = new Map<string, number>();
 	private readonly idleReading = new Set<string>();
@@ -169,7 +169,7 @@ export class Store {
 	refresh(): void {
 		this.checked.clear();
 		this.foundAt.clear();
-		// Not in use's git too, if it is open (else no folders are asked for).
+		// The Sandboxes section's git too, if it is open (else no folders are asked for).
 		this.idleAt.clear();
 		this.readIdleDue();
 		// And every repo fetched, autofetch or not.
@@ -267,7 +267,7 @@ export class Store {
 	}
 
 	/**
-	 * The folders Not in use shows, per machine; an empty map while it is folded. A folder not read
+	 * The folders Sandboxes shows, per machine; an empty map while it is folded. A folder not read
 	 * yet is read at once; the rest every IDLE_GIT_MS, one `machine.exec` per machine.
 	 */
 	setIdleFolders(folders: ReadonlyMap<string, readonly string[]>): void {
@@ -294,7 +294,7 @@ export class Store {
 
 	/**
 	 * `git fetch` once per repo (a worktree shares its main checkout's): every In use card's, and
-	 * Not in use's while it is open. Never asks for credentials; a failure is left for the next round.
+	 * the Sandboxes section's while it is open. Never asks for credentials; a failure is left for the next round.
 	 * Then the counts are read again.
 	 */
 	private async fetchAll(): Promise<void> {
@@ -340,7 +340,7 @@ export class Store {
 		}
 	}
 
-	/** Reads a machine's Not in use git again now (after a push or pull from it). */
+	/** Reads a machine's Sandboxes git again now (after a push or pull from it). */
 	recheckIdle(machine: string): void {
 		this.idleAt.delete(machine);
 		this.readIdleDue();

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- New worktree is on every repo card (worktrees too, and Not in use) and takes three steps, with Back: a source branch (local or remote, fetched while open; the card's first in line), the local branch (the source's name by default; refused when a worktree is on it or it exists and is not the source), and the folder (the branch, `/` as `-`; refused when it exists). A remote-only branch was made anew from HEAD before, even spelled right; picked as the source now, its name tracks it. A bare repo in a hidden folder (`proj/.bare`) gets its worktrees beside it in `proj/`.
+- New worktree is on every repo card (worktrees too, and Sandboxes) and takes three steps, with Back: a source branch (local or remote, fetched while open; the card's first in line), the local branch (the source's name by default; refused when a worktree is on it or it exists and is not the source), and the folder (the branch, `/` as `-`; refused when it exists). A remote-only branch was made anew from HEAD before, even spelled right; picked as the source now, its name tracks it. A bare repo in a hidden folder (`proj/.bare`) gets its worktrees beside it in `proj/`.
 - Source Control: a card's ● adds its checkout to VS Code's Source Control view, git run on its machine (sandboxes included): Merge / Staged / Changes with stage, unstage and discard, commit (smart commit, amend, undo), pull, push, sync, publish, fetch, branches (checkout, create, rename, delete, merge, rebase), stash, tags, remotes, a status bar branch and sync, quick diff and file decorations. It replaces the ● multi-file diff, which is now View All Changes there. Diffs open in the active tab group, even one locked for terminals.
 - ⌘V pastes an image into a herdr-core terminal (macOS): saved on the terminal's machine under `/tmp/devc-paste` and pasted as its path, which Claude Code takes as the image. Pastes older than a day are removed as new ones come.
 - A clicked terminal opens in an editor tab; `devcSidebar.terminalLocation: "panel"` keeps the terminal panel.
@@ -20,15 +20,15 @@
 - Split Right / Split Down (Same Folder) in an editor terminal's context menu, Split (Same Folder) in the panel's: a new shell where that terminal's program is.
 - VS Code's own editor split of a sidebar terminal opens a new shell in the same folder, not a second view of the same agent.
 - This computer is always its own section, whatever the grouping, with its own This workspace toggle (the header's is for machines).
-- Not in use: a devc machine's repos and worktrees under /workspaces with no terminal, folded in its box, as empty cards labeled like In use's; + for a shell there.
+- Sandboxes: a devc machine's repos and worktrees under /workspaces with no terminal, folded in its box, as empty cards in a box per repo (main checkout first), labeled as By repo's cards are; + for a shell there.
 - Less text on cards: no agent status counts (the rows show them), no repo in By repo's boxes, and a folder named for its branch shows only the branch icon and name. By repo's box icon is a folder with a branch inside, no longer the same as the branch icon.
-- Not in use is a folded section of its own at the bottom, above This computer and drawn like it, in every grouping (a group per machine when there are several).
+- Sandboxes is a folded section of its own at the bottom, above This computer and drawn like it, in every grouping (a group per machine when there are several).
 - Terminals come back over a reload or restart of VS Code, where they were (they were transient). A restored terminal is recognized by its process (`hc attach <address>`), since VS Code restores it without its launch config: its card is outlined when focused, and its row opens it rather than a second one.
 - Section and box headings show their card count only while folded.
 - The git mark acts: ↑ pushes (after asking), ↓ pulls (fast-forward only), ● opens the uncommitted changes in a multi-file diff, on any machine.
 - Hover-only buttons sit left of the git mark, a row's state and its age, so those never move.
-- Not in use cards show the git mark (and act on it) while the section is open: one `git status` pass per machine, every minute, and on Refresh; nothing while folded.
-- Refresh fetches every card's repo (Not in use's while open), on its machine; with `git.autofetch` on, so does the background, every `git.autofetchPeriod`.
+- Sandboxes cards show the git mark (and act on it) while the section is open: one `git status` pass per machine, every minute, and on Refresh; nothing while folded.
+- Refresh fetches every card's repo (Sandboxes' while open), on its machine; with `git.autofetch` on, so does the background, every `git.autofetchPeriod`.
 - The active card follows the editor: focusing a terminal tab (even the one already active) or a file's tab outlines its card, as the window title already followed. After a reload, the editor in front outlines its card at once.
 - The first drawing waits (up to 3 s) for every card's repo and the sandbox list, so cards no longer show as plain folders and then move into their repos' boxes. Git is read faster to make that quick: a folder's repo, branch and remotes first, its counts after; background `machine.exec`s run side by side on a few connections of their own (one connection runs its calls in turn, so one big repo's slow `git status` held up every card, and the Files view).
 - Window title (`devcSidebar.windowTitle`, off by default; `.code-workspace`s, saved or untitled, and folder windows whose `.vscode/settings.json` sets it): follows the card in front, its focused terminal or the active tab's file, with `${folder}`, `${branch}`, `${project}`, `${machine}` and `${title}`.

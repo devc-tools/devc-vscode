@@ -192,7 +192,7 @@ suite('model', () => {
 		assert.strictEqual(headBranch(undefined), null);
 	});
 
-	test('idleRepos: checkouts with no card, flat, labeled as cards are, by machine and name', () => {
+	test('idleRepos: checkouts with no card, by machine, then repo (main checkout first), branch only', () => {
 		const found = new Map<string, Found[]>([
 			['devc-b', [{ folder: '/workspaces/z', main: null, branch: 'main' }]],
 			['devc-a', [
@@ -209,12 +209,21 @@ suite('model', () => {
 		]));
 		const counts = new Map([[folderKey('devc-a', '/workspaces/lib'), { ahead: 1, behind: 0, changes: 3 }]]);
 		const idle = idleRepos(found, cards, undefined, counts);
-		assert.deepStrictEqual(idle.map((i) => [i.machine, i.items.length]), [['devc-a', 3], ['devc-b', 1]]);
-		assert.deepStrictEqual(idle[0].items, [
-			{ name: 'a', folder: '/workspaces/app.worktrees/a', sub: [{ text: 'app', kind: 'repo' }], git: null },
-			{ name: 'b', folder: '/workspaces/app.worktrees/b', sub: [{ text: 'app', kind: 'repo' }, { text: 'b', kind: 'branch' }], git: null },
+		assert.deepStrictEqual(idle.map((i) => [i.machine, i.repos.map((r) => [r.repo, r.items.map((it) => it.name)])]), [
+			['devc-a', [['app', ['a', 'b']], ['lib', ['lib']]]],
+			['devc-b', [['z', ['z']]]],
+		]);
+		assert.deepStrictEqual(idle[0].repos.flatMap((r) => r.items), [
+			{ name: 'a', folder: '/workspaces/app.worktrees/a', sub: [], git: null },
+			{ name: 'b', folder: '/workspaces/app.worktrees/b', sub: [{ text: 'b', kind: 'branch' }], git: null },
 			{ name: 'lib', folder: '/workspaces/lib', sub: [{ text: 'dev', kind: 'branch' }], git: { ahead: 1, behind: 0, changes: 3 } },
 		]);
+		// A repo's main checkout comes before its worktrees.
+		const both = idleRepos(new Map([['m', [
+			{ folder: '/workspaces/app.worktrees/a', main: '/workspaces/app', branch: 'a' },
+			{ folder: '/workspaces/app', main: null, branch: 'main' },
+		]]]), []);
+		assert.deepStrictEqual(both[0].repos[0].items.map((it) => it.name), ['app', 'a']);
 		assert.deepStrictEqual(idleRepos(found, cards, new Set(['devc-b'])).map((i) => i.machine), ['devc-b']);
 		assert.ok(discoverable('devc-sbx-x') && !discoverable('vps'));
 	});

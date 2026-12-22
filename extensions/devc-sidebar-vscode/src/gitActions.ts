@@ -59,7 +59,7 @@ export class GitContent implements vscode.TextDocumentContentProvider, vscode.Di
 	}
 }
 
-/** What git actions act on: an In use card's checkout or a Not in use one. */
+/** What git actions act on: an In use card's checkout or a Sandboxes one. */
 export interface GitTarget {
 	name: string;
 	machine: string | null;

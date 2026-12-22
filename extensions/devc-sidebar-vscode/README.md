@@ -35,16 +35,17 @@ its `hc` has added (devc-sbx sandboxes, devc containers, SSH hosts), as a card p
   brings every card on that sandbox's machine (`devc-sbx-<name>`); a single repo under the home's
   `mount/` does not, and matches by remote as above. Kept per window.
 - **Workspace repos with no terminal** show as an empty card; its **+** starts a shell there.
-- **Not in use** (a folded section at the bottom, above This computer): the repos and worktrees under a devc machine's
-  (`devc-*`) `/workspaces`, at most 3 deep, that have no card, each as an empty card labeled as an
-  In use card is (its folder, a worktree's repo, its branch), in one flat list by name. Its **+**
+- **Sandboxes** (a folded section at the bottom, above This computer): the repos and worktrees under a devc machine's
+  (`devc-*`) `/workspaces`, at most 3 deep, that have no card, each as an empty card in a box per
+  repo (open by default; the main checkout first, then its worktrees by name), labeled as a card in
+  By repo's boxes is (its folder and branch). Its **+**
   starts a shell there, which makes it a card; it also offers New worktree. With
   more than one machine, a group per machine. While it is open (and the view shows), each card
   has the git mark too, acting as In use's does: one `machine.exec` per machine runs
   `git status` in all of its folders, when opened, then every minute, and on **Refresh**.
   Folded, nothing is read.
 - **Fetch:** ↑ and ↓ are as of the last `git fetch`. **Refresh** fetches every repo with a card
-  (once per repo, worktrees share it; Not in use's too while it is open), on its machine, never
+  (once per repo, worktrees share it; Sandboxes' too while it is open), on its machine, never
   asking for credentials. With VS Code's `git.autofetch` on, the same runs every
   `git.autofetchPeriod` seconds while the view shows. Found with `find`
   on the machine when it connects, then every 5 minutes while the view shows, and on

@@ -45,19 +45,25 @@ export interface BoxView {
 	cards: CardView[];
 }
 
-/** A checkout on a machine with no card: what Not in use lists, labeled as a card is. */
+/** A checkout on a machine with no card: what Sandboxes lists, labeled as a card in a repo box is. */
 export interface IdleItemView {
 	/** Its folder's name. */
 	name: string;
 	folder: string;
 	sub: LabelPart[];
-	/** Its git counts, once read (only while Not in use is open). */
+	/** Its git counts, once read (only while Sandboxes is open). */
 	git: { ahead: number; behind: number; changes: number } | null;
+}
+
+/** A repo's checkouts in Sandboxes: its main checkout first, then its worktrees. */
+export interface IdleRepoView {
+	repo: string;
+	items: IdleItemView[];
 }
 
 export interface IdleView {
 	machine: string;
-	items: IdleItemView[];
+	repos: IdleRepoView[];
 }
 
 export interface ViewState {
@@ -67,9 +73,9 @@ export interface ViewState {
 	hostScope: Scope;
 	/** This computer's cards: by repo under the repo grouping, else one plain box. */
 	host: BoxView[];
-	/** Not in use, per machine (devc machines' /workspaces). */
+	/** Sandboxes, per machine (devc machines' /workspaces). */
 	idle: IdleView[];
-	/** Machines whose Not in use is unfolded. */
+	/** Machines whose Sandboxes is unfolded. */
 	idleOpen: string[];
 	/** whether the window has a folder on this computer open */
 	hasWorkspace: boolean;
@@ -101,7 +107,7 @@ export type FromView =
 	| { type: 'toggleIdle'; machine: string }
 	/** A card's git mark, clicked: ↑ push, ↓ pull, ● its changes in a diff. */
 	| { type: 'git'; key: string; action: 'push' | 'pull' | 'changes' }
-	/** A Not in use checkout's git mark, clicked. */
+	/** A Sandboxes checkout's git mark, clicked. */
 	| { type: 'idleGit'; machine: string; folder: string; action: 'push' | 'pull' | 'changes' }
 	| { type: 'newIdleTerminal'; machine: string; folder: string }
 	| { type: 'newIdleWorktree'; machine: string; folder: string }

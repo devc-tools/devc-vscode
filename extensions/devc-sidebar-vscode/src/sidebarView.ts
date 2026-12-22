@@ -183,9 +183,9 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 			this.onFirstDraw?.();
 		}
 		const state = this.state();
-		// Not in use's git is read only while the section is open (its key: '*').
+		// The Sandboxes section's git is read only while the section is open (its key: '*').
 		const open = state.idleOpen.includes('*');
-		this.store.setIdleFolders(new Map(open ? state.idle.map((v) => [v.machine, v.items.map((it) => it.folder)]) : []));
+		this.store.setIdleFolders(new Map(open ? state.idle.map((v) => [v.machine, v.repos.flatMap((r) => r.items.map((it) => it.folder))]) : []));
 		this.post({ type: 'state', state });
 	}
 
@@ -201,7 +201,7 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 		}
 	}
 
-	/** A Not in use checkout as git actions see it: only one Not in use lists, with counts read. */
+	/** A Sandboxes checkout as git actions see it: only one Sandboxes lists, with counts read. */
 	private idleTarget(machine: string, folder: string): GitTarget | undefined {
 		const f = this.store.found.get(machine)?.find((x) => x.folder === folder);
 		const counts = this.store.idleGit.get(folderKey(machine, folder));
@@ -341,7 +341,7 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 		}
 	}
 
-	/** A folder Not in use lists: only those are acted on from the page. */
+	/** A folder Sandboxes lists: only those are acted on from the page. */
 	private isFound(machine: string, folder: string): boolean {
 		return this.store.found.get(machine)?.some((f) => f.folder === folder) ?? false;
 	}
