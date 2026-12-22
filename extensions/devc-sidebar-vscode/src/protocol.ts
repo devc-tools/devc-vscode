@@ -33,8 +33,7 @@ export interface CardView {
 	sub: LabelPart[];
 	/** git top, or the terminals' folder outside a repo; null for Other terminals (no folder) */
 	folder: string | null;
-	/** `primary`: the main checkout (not a linked worktree), which New Worktree is offered on */
-	git: { branch: string | null; ahead: number; behind: number; changes: number; primary: boolean } | null;
+	git: { branch: string | null; ahead: number; behind: number; changes: number } | null;
 	top: { status: AgentState; count: number } | null;
 	rows: RowView[];
 }
@@ -52,8 +51,6 @@ export interface IdleItemView {
 	name: string;
 	folder: string;
 	sub: LabelPart[];
-	/** A main checkout (not a linked worktree), which New Worktree is offered on. */
-	primary: boolean;
 	/** Its git counts, once read (only while Not in use is open). */
 	git: { ahead: number; behind: number; changes: number } | null;
 }

@@ -1,5 +1,5 @@
 import * as assert from 'node:assert';
-import { branchProblem, normalizeRemote, parseChanged, parseRepoStatus, parseStatuses, parseRemotes, parseStatus, parseWorktreeBranches, readGit, repoName, worktreeAddArgv, worktreeBranches, worktreePath, type Exec } from '../git';
+import { branchProblem, normalizeRemote, parseChanged, parseRepoStatus, parseStatuses, parseRemotes, parseStatus, folderProblem, parseSources, parseWorktreeList, readGit, repoName, targetProblem, worktreeAddArgv, worktreeFolderName, worktreeHome, type Exec, type WorktreeSource } from '../git';
 
 suite('git', () => {
 	test('repoName', () => {
@@ -64,28 +64,55 @@ suite('git', () => {
 		}
 	});
 
-	test('worktreePath: beside the checkout in <name>.worktrees, slashes as -', () => {
-		assert.strictEqual(worktreePath('/w/app', 'feat/x'), '/w/app.worktrees/feat-x');
-		assert.strictEqual(worktreePath('/w/app/', 'fix'), '/w/app.worktrees/fix');
+	test('worktreeHome: beside a main checkout, in a hidden bare repo\'s folder, beside a bare repo', () => {
+		assert.strictEqual(worktreeHome('/w/app/.git'), '/w/app.worktrees');
+		assert.strictEqual(worktreeHome('/w/proj/.bare'), '/w/proj');
+		assert.strictEqual(worktreeHome('/srv/app.git'), '/srv/app.worktrees');
+		assert.strictEqual(worktreeHome('/srv/app'), '/srv/app.worktrees');
 	});
-	test('worktreeBranches: free local ones, then remote-only ones as their local name', () => {
-		const refs = [
-			'refs/heads/main\0aaa\0m', 'refs/heads/feat/a\0bbb\0a', 'refs/heads/taken\0ccc\0t',
-			'refs/remotes/origin/HEAD\0aaa\0m', 'refs/remotes/origin/main\0aaa\0m', 'refs/remotes/origin/feat/b\0ddd\0b',
-			'refs/remotes/up/feat/b\0eee\0b2', 'refs/remotes/origin/taken\0ccc\0t', '',
-		].join('\n');
-		const taken = parseWorktreeBranches('worktree /w/a\nHEAD aaa\nbranch refs/heads/main\n\nworktree /w/a.worktrees/taken\nHEAD ccc\nbranch refs/heads/taken\n\nworktree /w/d\nHEAD fff\ndetached\n');
-		assert.deepStrictEqual([...taken], ['main', 'taken']);
-		assert.deepStrictEqual(worktreeBranches(refs, taken), [
-			{ name: 'feat/a', remote: null, oid: 'bbb', subject: 'a' },
-			{ name: 'feat/b', remote: 'origin/feat/b', oid: 'ddd', subject: 'b' },
+
+	test('worktreeFolderName and folderProblem', () => {
+		assert.strictEqual(worktreeFolderName('feat/x/y'), 'feat-x-y');
+		assert.strictEqual(folderProblem('feat-x'), undefined);
+		for (const bad of ['', 'a/b', '.', '..', '-x']) {
+			assert.ok(folderProblem(bad), bad);
+		}
+	});
+
+	const local = (ref: string, oid = 'o'): WorktreeSource => ({ ref, kind: 'local', local: ref, oid, subject: '' });
+	const remote = (ref: string): WorktreeSource => ({ ref, kind: 'remote', local: ref.slice(ref.indexOf('/') + 1), oid: 'o', subject: '' });
+
+	test('parseSources: local branches, then remote ones as their local name, no remote HEAD', () => {
+		const refs = ['refs/heads/main\0aaa\0m', 'refs/remotes/origin/HEAD\0aaa\0m', 'refs/remotes/origin/feat/b\0ddd\0b', 'refs/heads/feat/a\0bbb\0a', ''].join('\n');
+		assert.deepStrictEqual(parseSources(refs), [
+			{ ref: 'main', kind: 'local', local: 'main', oid: 'aaa', subject: 'm' },
+			{ ref: 'feat/a', kind: 'local', local: 'feat/a', oid: 'bbb', subject: 'a' },
+			{ ref: 'origin/feat/b', kind: 'remote', local: 'feat/b', oid: 'ddd', subject: 'b' },
 		]);
 	});
 
-	test('worktreeAddArgv: local as is, remote as a tracking branch, new from HEAD', () => {
-		assert.deepStrictEqual(worktreeAddArgv('/p', 'x', { name: 'x', remote: null, oid: '', subject: '' }), ['git', 'worktree', 'add', '--', '/p', 'x']);
-		assert.deepStrictEqual(worktreeAddArgv('/p', 'x', { name: 'x', remote: 'origin/x', oid: '', subject: '' }), ['git', 'worktree', 'add', '--track', '-b', 'x', '--', '/p', 'origin/x']);
-		assert.deepStrictEqual(worktreeAddArgv('/p', 'x', null), ['git', 'worktree', 'add', '-b', 'x', '--', '/p']);
+	test('parseWorktreeList: branch → folder; a detached worktree has none', () => {
+		const list = parseWorktreeList('worktree /w/a\nHEAD aaa\nbranch refs/heads/main\n\nworktree /w/a.worktrees/x\nHEAD ccc\nbranch refs/heads/feat/x\n\nworktree /w/d\nHEAD fff\ndetached\n');
+		assert.deepStrictEqual([...list], [['main', '/w/a'], ['feat/x', '/w/a.worktrees/x']]);
+	});
+
+	test('targetProblem: not on a worktree; an existing branch only as the source', () => {
+		const sources = [local('main'), local('x', 'abc'), remote('origin/x'), remote('origin/y')];
+		const worktrees = new Map([['main', '/w/a']]);
+		assert.match(targetProblem('main', local('main'), sources, worktrees)!, /already on the worktree at \/w\/a/);
+		assert.strictEqual(targetProblem('x', local('x'), sources, worktrees), undefined);
+		assert.match(targetProblem('x', remote('origin/x'), sources, worktrees)!, /x exists \(abc\)/);
+		assert.strictEqual(targetProblem('y', remote('origin/y'), sources, worktrees), undefined);
+		assert.strictEqual(targetProblem('new', local('main'), sources, worktrees), undefined);
+		assert.ok(targetProblem('a b', local('main'), sources, worktrees));
+	});
+
+	test('worktreeAddArgv: the source as is, a remote\'s name tracking it, else a new branch tracking nothing', () => {
+		assert.deepStrictEqual(worktreeAddArgv('/p', 'x', local('x')), ['git', 'worktree', 'add', '--', '/p', 'x']);
+		assert.deepStrictEqual(worktreeAddArgv('/p', 'x', remote('origin/x')), ['git', 'worktree', 'add', '--track', '-b', 'x', '--', '/p', 'origin/x']);
+		assert.deepStrictEqual(worktreeAddArgv('/p', 'y', remote('origin/x')), ['git', 'worktree', 'add', '--no-track', '-b', 'y', '--', '/p', 'origin/x']);
+		assert.deepStrictEqual(worktreeAddArgv('/p', 'y', local('main')), ['git', 'worktree', 'add', '--no-track', '-b', 'y', '--', '/p', 'main']);
+		assert.deepStrictEqual(worktreeAddArgv('/p', 'y', { ref: 'HEAD', kind: 'commit', local: '', oid: 'o', subject: '' }), ['git', 'worktree', 'add', '--no-track', '-b', 'y', '--', '/p', 'HEAD']);
 	});
 
 	test('parseChanged: modified, renamed, deleted, added, untracked', () => {

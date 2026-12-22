@@ -305,7 +305,7 @@ function cardView(c: Card, showMachine: boolean, inRepoBox = false): CardView {
 		name: c.name,
 		sub,
 		folder: c.folder,
-		git: g ? { branch: g.branch, ahead: g.ahead, behind: g.behind, changes: g.changes, primary: !g.linked } : null,
+		git: g ? { branch: g.branch, ahead: g.ahead, behind: g.behind, changes: g.changes } : null,
 		top: topStatus(c.rows),
 		rows: c.rows.map((r): RowView => ({ address: r.address, label: r.label, agent: r.agent, program: r.program })),
 	};
@@ -425,7 +425,7 @@ export function idleRepos(found: ReadonlyMap<string, readonly Found[]>, cards: r
 		const items = list.filter((f) => !used.has(f.folder)).map((f) => {
 			const name = basename(f.folder);
 			const repo = f.main ? basename(f.main) : null;
-			return { name, folder: f.folder, sub: labelParts(repo !== name ? repo : null, f.branch), primary: f.main === null, git: git.get(folderKey(machine, f.folder)) ?? null };
+			return { name, folder: f.folder, sub: labelParts(repo !== name ? repo : null, f.branch), git: git.get(folderKey(machine, f.folder)) ?? null };
 		}).sort((a, b) => a.name.localeCompare(b.name) || a.folder.localeCompare(b.folder));
 		if (items.length) {
 			out.push({ machine, items });

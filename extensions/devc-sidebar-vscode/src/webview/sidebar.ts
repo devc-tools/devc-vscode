@@ -194,7 +194,7 @@ function cardEl(c: CardView, active: boolean): HTMLElement {
 	const head = h('div', { class: `row card-head${idle ? ' idle' : ''}`, role: 'button', tabindex: '0', title: tip },
 		cardLabel(c.name, c.sub),
 		// Hover-only buttons go left of what always shows, so the git mark never moves.
-		c.git?.primary ? iconButton('worktree', `New worktree of ${c.name}`, () => send({ type: 'newWorktree', key: c.key })) : null,
+		c.git ? iconButton('worktree', `New worktree of ${c.name}`, () => send({ type: 'newWorktree', key: c.key })) : null,
 		iconButton('plus', c.folder ? `New terminal in ${c.name}` : 'New terminal', () => send({ type: 'newTerminal', key: c.key })),
 		gitMark(c.git, (action) => send({ type: 'git', key: c.key, action })));
 	head.dataset.focusKey = c.key;
@@ -236,11 +236,11 @@ function boxEl(b: BoxView, folded: boolean, away: string | undefined, s: ViewSta
 	return h('div', { class: `box${folded ? ' folded' : ''}` }, head, folded ? null : h('div', { class: 'box-cards' }, ...cards()));
 }
 
-/** A Not in use checkout, as an In use card with no terminals: + starts one, a main checkout offers a worktree. */
+/** A Not in use checkout, as an In use card with no terminals: + starts one; New worktree as on a card. */
 function idleCard(machine: string, it: IdleItemView): HTMLElement {
 	const head = h('div', { class: 'row card-head idle', title: `${it.folder}\nNo terminals` },
 		cardLabel(it.name, it.sub),
-		it.primary ? iconButton('worktree', `New worktree of ${it.name}`, () => send({ type: 'newIdleWorktree', machine, folder: it.folder })) : null,
+		iconButton('worktree', `New worktree of ${it.name}`, () => send({ type: 'newIdleWorktree', machine, folder: it.folder })),
 		iconButton('plus', `New terminal in ${it.name}`, () => send({ type: 'newIdleTerminal', machine, folder: it.folder })),
 		gitMark(it.git, (action) => send({ type: 'idleGit', machine, folder: it.folder, action })));
 	return h('section', { class: 'card empty-card idle-card' }, head);

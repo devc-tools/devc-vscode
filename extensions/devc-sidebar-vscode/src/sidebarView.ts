@@ -4,7 +4,7 @@
 import * as vscode from 'vscode';
 import type { FilesView } from './filesView';
 import type { HcClient } from './hc';
-import { branchProblem, parseWorktreeBranches, WORKTREE_REFS_ARGV, worktreeAddArgv, type WorktreeBranch, worktreeBranches, worktreePath } from './git';
+import { folderProblem, parseSources, parseWorktreeList, SOURCE_REFS_ARGV, targetProblem, worktreeAddArgv, worktreeFolderName, worktreeHome, type WorktreeSource } from './git';
 import { cardTarget, gitPull, gitPush, type GitTarget } from './gitActions';
 import { basename, buildBoxes, type Card, folderKey, idleRepos } from './model';
 import type { FromView, Grouping, Scope, ToView, ViewState } from './protocol';
@@ -19,6 +19,8 @@ const IDLE_OPEN_KEY = 'devcSidebar.idleOpen';
 /** The longest the first drawing waits for cards' repos. */
 const FIRST_DRAW_MS = 3000;
 const GROUPINGS: readonly Grouping[] = ['none', 'machine', 'repo'];
+/** A step's Back button, pressed. */
+const BACK = Symbol('back');
 
 
 export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposable {
@@ -267,7 +269,7 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 				}
 				case 'newWorktree': {
 					const card = this.card(m.key);
-					if (card?.git && !card.git.linked) {
+					if (card?.git) {
 						await this.activate(card);
 						await this.newWorktree(card.machine, card.git.top, card.name, card.git.branch);
 					}
@@ -297,8 +299,9 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 					}
 					break;
 				case 'newIdleWorktree':
-					if (this.isFound(m.machine, m.folder, true)) {
-						await this.newWorktree(m.machine, m.folder, basename(m.folder), null);
+					if (this.isFound(m.machine, m.folder)) {
+						const f = this.store.found.get(m.machine)?.find((x) => x.folder === m.folder);
+						await this.newWorktree(m.machine, m.folder, basename(m.folder), f?.branch ?? null);
 					}
 					break;
 				case 'setFilesRoot':
@@ -338,9 +341,9 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 		}
 	}
 
-	/** A folder Not in use lists (`main`: a main checkout): only those are acted on from the page. */
-	private isFound(machine: string, folder: string, main = false): boolean {
-		return this.store.found.get(machine)?.some((f) => f.folder === folder && (!main || f.main === null)) ?? false;
+	/** A folder Not in use lists: only those are acted on from the page. */
+	private isFound(machine: string, folder: string): boolean {
+		return this.store.found.get(machine)?.some((f) => f.folder === folder) ?? false;
 	}
 
 	/** A shell in the card's folder, on its machine, attached here. */
@@ -349,19 +352,89 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 	}
 
 	/**
-	 * A worktree of a primary checkout, on its machine: `<top>.worktrees/<branch>` (slashes as
-	 * `-`). The branch is picked from the repo's (a remote one gets a local branch tracking it) or
-	 * typed as a new one from the checkout's HEAD. The list shows at once and again after a fetch.
-	 * Then a shell in it, so its card shows.
+	 * A worktree of the repo a checkout (main or worktree) is in, on its machine, in three steps
+	 * (Back goes to the one before): a source branch (the checkout's, unless another is picked), its
+	 * local branch (the source's name, unless another is typed; not one a worktree is on), its folder
+	 * (the branch, `/` as `-`; not one that exists) in {@link worktreeHome}. Then a shell in it.
 	 */
-	private async newWorktree(machine: string | null, top: string, name: string, branch: string | null): Promise<void> {
-		const picked = await this.pickWorktreeBranch(machine, top, name, branch);
-		if (!picked) {
-			return;
+	private async newWorktree(machine: string | null, folder: string, name: string, branch: string | null): Promise<void> {
+		const exec = (argv: string[], cwd = folder, timeout = 15) => this.store.exec(argv, cwd, machine, timeout);
+		// What steps 2 and 3 check against, read while step 1 is open.
+		const facts = (async () => {
+			const [common, list] = await Promise.all([
+				exec(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir']),
+				exec(['git', 'worktree', 'list', '--porcelain']),
+			]);
+			if (common.code !== 0) {
+				throw new Error(common.stderr.trim() || 'git rev-parse failed');
+			}
+			const home = worktreeHome(common.stdout.trim());
+			const ls = await exec(['ls', '-A', '--', home], '/');
+			return { home, worktrees: parseWorktreeList(list.code === 0 ? list.stdout : ''), taken: new Set(ls.code === 0 ? ls.stdout.split('\n').filter(Boolean) : []) };
+		})();
+		facts.catch(() => undefined);
+		const title = `New Worktree of ${name}`;
+		let sources: WorktreeSource[] = [];
+		let source: WorktreeSource | undefined;
+		let target = '';
+		let folderName = '';
+		let step = 1;
+		while (step) {
+			if (step === 1) {
+				const picked = await this.pickSource(title, exec, branch, source, (s) => { sources = s; });
+				if (!picked) {
+					return;
+				}
+				if (picked.kind !== source?.kind || picked.ref !== source.ref) {
+					target = '';
+				}
+				source = picked;
+				step = 2;
+				continue;
+			}
+			const f = await facts;
+			if (step === 2) {
+				const src = source!;
+				const typed = await this.askName({
+					title: `${title} (2/3)`, value: target || src.local,
+					prompt: `The worktree's local branch, from ${src.kind === 'commit' ? `${src.oid} (this checkout's commit)` : src.ref}`,
+					problem: (v) => targetProblem(v, src, sources, f.worktrees),
+					note: (v) => src.kind === 'local' && src.ref === v ? `Checks out ${v}` : src.kind === 'remote' && src.local === v ? `New branch ${v} tracking ${src.ref}` : `New branch ${v} from ${src.ref === 'HEAD' ? src.oid : src.ref}`,
+				});
+				if (typed === undefined) {
+					return;
+				}
+				if (typed === BACK) {
+					step = 1;
+					continue;
+				}
+				if (typed !== target) {
+					folderName = '';
+				}
+				target = typed;
+				step = 3;
+				continue;
+			}
+			const typed = await this.askName({
+				title: `${title} (3/3)`, value: folderName || worktreeFolderName(target),
+				prompt: `The worktree's folder, in ${f.home}`,
+				problem: (v) => folderProblem(v) ?? (f.taken.has(v) ? `${f.home}/${v} already exists` : undefined),
+				note: (v) => `${f.home}/${v}`,
+			});
+			if (typed === undefined) {
+				return;
+			}
+			if (typed === BACK) {
+				step = 2;
+				continue;
+			}
+			folderName = typed;
+			step = 0;
 		}
-		const path = worktreePath(top, picked.name);
+		const { home } = await facts;
+		const path = `${home}/${folderName}`;
 		await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Adding worktree ${path}…` }, async () => {
-			const r = await this.store.exec(worktreeAddArgv(path, picked.name, picked.from), top, machine, 120);
+			const r = await exec(worktreeAddArgv(path, target, source!), folder, 120);
 			if (r.code !== 0) {
 				throw new Error(r.stderr.trim() || `git worktree add failed (${r.code ?? 'signal'})`);
 			}
@@ -369,62 +442,64 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 		await this.terminals.runShell(path, machine);
 	}
 
-	/** New Worktree's branch: an existing one (`from`), or a typed new name (`from` null). */
-	private async pickWorktreeBranch(machine: string | null, top: string, name: string, head: string | null): Promise<{ name: string; from: WorktreeBranch | null } | undefined> {
-		type Item = vscode.QuickPickItem & { branch?: WorktreeBranch; create?: string };
+	/**
+	 * Step 1: branches (local, then remote) newest first, `current` (or `again`, coming Back) the
+	 * active one; a checkout on no branch adds its commit first. Shown at once, again after a fetch.
+	 */
+	private async pickSource(title: string, exec: (argv: string[], cwd?: string, timeout?: number) => Promise<{ code: number | null; stdout: string; stderr: string }>,
+		current: string | null, again: WorktreeSource | undefined, loaded: (s: WorktreeSource[]) => void): Promise<WorktreeSource | undefined> {
+		type Item = vscode.QuickPickItem & { source?: WorktreeSource };
 		const qp = vscode.window.createQuickPick<Item>();
-		qp.title = `New Worktree of ${name}`;
-		qp.placeholder = `Pick a branch, or type a new one (made from ${head ?? 'HEAD'}); it goes in ${top}.worktrees/`;
+		qp.title = `${title} (1/3)`;
+		qp.placeholder = 'The branch to start from';
 		qp.matchOnDescription = true;
 		qp.matchOnDetail = true;
 		qp.busy = true;
-		let branches: WorktreeBranch[] = [];
 		let closed = false;
+		let sources: WorktreeSource[] = [];
 		const load = async (): Promise<void> => {
-			const [refs, list] = await Promise.all([
-				this.store.exec(WORKTREE_REFS_ARGV, top, machine, 15),
-				this.store.exec(['git', 'worktree', 'list', '--porcelain'], top, machine, 15),
-			]);
-			if (refs.code === 0) {
-				branches = worktreeBranches(refs.stdout, parseWorktreeBranches(list.code === 0 ? list.stdout : ''));
+			const [refs, head] = await Promise.all([exec(SOURCE_REFS_ARGV), exec(['git', 'log', '-1', '--format=%h%x00%s'])]);
+			if (refs.code !== 0) {
+				return;
 			}
+			sources = parseSources(refs.stdout);
+			if ((!current || current === 'detached') && head.code === 0) {
+				const [oid = '', subject = ''] = head.stdout.trim().split('\0');
+				sources.unshift({ ref: 'HEAD', kind: 'commit', local: '', oid, subject });
+			}
+			loaded(sources);
 		};
+		const key = (s: WorktreeSource): string => `${s.kind}:${s.ref}`;
 		const draw = (): void => {
 			if (closed) {
 				return;
 			}
-			const typed = qp.value.trim();
+			const keep = qp.activeItems[0]?.source ?? again ?? sources.find((s) => s.kind === 'local' && s.ref === current) ?? sources.find((s) => s.kind === 'commit');
 			const items: Item[] = [];
-			// A new branch only for a name no branch (nor remote one, as origin/x) has.
-			const known = branches.some((b) => b.name === typed || b.remote === typed);
-			if (typed && !known) {
-				const problem = branchProblem(typed);
-				items.push(problem
-					? { label: `$(error) ${typed}`, description: problem, alwaysShow: true }
-					: { label: `$(plus) New branch ${typed}`, description: `from ${head ?? 'HEAD'}`, alwaysShow: true, create: typed });
-			}
-			for (const [title, list] of [['branches', branches.filter((b) => !b.remote)], ['remote branches', branches.filter((b) => b.remote)]] as const) {
-				if (list.length) {
-					items.push({ label: title, kind: vscode.QuickPickItemKind.Separator });
-					for (const b of list) {
-						items.push({ label: `$(${b.remote ? 'cloud' : 'git-branch'}) ${b.remote ?? b.name}`, description: b.oid, detail: b.subject, branch: b });
-					}
+			const groups = [['', sources.filter((s) => s.kind === 'commit')], ['branches', sources.filter((s) => s.kind === 'local')], ['remote branches', sources.filter((s) => s.kind === 'remote')]] as const;
+			for (const [label, list] of groups) {
+				if (list.length && label) {
+					items.push({ label, kind: vscode.QuickPickItemKind.Separator });
+				}
+				for (const s of list) {
+					const icon = s.kind === 'commit' ? 'git-commit' : s.kind === 'remote' ? 'cloud' : 'git-branch';
+					const text = s.kind === 'commit' ? 'This checkout\'s commit' : s.ref;
+					items.push({ label: `$(${icon}) ${text}`, description: `${s.oid}${s.kind === 'local' && s.ref === current ? ' · this checkout' : ''}`, detail: s.subject, source: s });
 				}
 			}
 			qp.items = items;
+			const active = keep && items.find((i) => i.source && key(i.source) === key(keep));
+			if (active) {
+				qp.activeItems = [active];
+			}
 		};
-		const done = new Promise<{ name: string; from: WorktreeBranch | null } | undefined>((resolve) => {
-			qp.onDidChangeValue(draw);
+		const done = new Promise<WorktreeSource | undefined>((resolve) => {
 			qp.onDidAccept(() => {
 				const it = qp.selectedItems[0] ?? qp.activeItems[0];
-				if (it?.branch) {
-					resolve({ name: it.branch.name, from: it.branch });
-				} else if (it?.create) {
-					resolve({ name: it.create, from: null });
-				} else {
-					return;
+				if (it?.source) {
+					resolve(it.source);
+					qp.hide();
 				}
-				qp.hide();
 			});
 			qp.onDidHide(() => {
 				closed = true;
@@ -437,10 +512,10 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 			await load().catch(() => undefined);
 			draw();
 			// Then fetch, so a branch just pushed from elsewhere is there; never asks for credentials.
-			await this.store.exec(['env', 'GIT_TERMINAL_PROMPT=0', 'git', 'fetch', '--quiet'], top, machine, 60).catch(() => undefined);
-			const before = branches.map((b) => b.remote ?? b.name).join('\n');
+			await exec(['env', 'GIT_TERMINAL_PROMPT=0', 'git', 'fetch', '--quiet'], undefined, 60).catch(() => undefined);
+			const before = sources.map(key).join('\n');
 			await load().catch(() => undefined);
-			if (branches.map((b) => b.remote ?? b.name).join('\n') !== before) {
+			if (sources.map(key).join('\n') !== before) {
 				draw();
 			}
 			if (!closed) {
@@ -448,6 +523,44 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 			}
 		})();
 		return done;
+	}
+
+	/** Steps 2 and 3: a name, checked as typed (an error stops Enter), with a Back button. */
+	private askName(o: { title: string; value: string; prompt: string; problem: (v: string) => string | undefined; note: (v: string) => string }): Promise<string | typeof BACK | undefined> {
+		const box = vscode.window.createInputBox();
+		box.title = o.title;
+		box.prompt = o.prompt;
+		box.value = o.value;
+		box.buttons = [vscode.QuickInputButtons.Back];
+		const check = (): string | undefined => {
+			const v = box.value.trim();
+			const problem = o.problem(v);
+			box.validationMessage = problem
+				? { message: problem, severity: vscode.InputBoxValidationSeverity.Error }
+				: { message: o.note(v), severity: vscode.InputBoxValidationSeverity.Info };
+			return problem;
+		};
+		return new Promise((resolve) => {
+			box.onDidChangeValue(() => check());
+			box.onDidTriggerButton((b) => {
+				if (b === vscode.QuickInputButtons.Back) {
+					resolve(BACK);
+					box.hide();
+				}
+			});
+			box.onDidAccept(() => {
+				if (!check()) {
+					resolve(box.value.trim());
+					box.hide();
+				}
+			});
+			box.onDidHide(() => {
+				resolve(undefined);
+				box.dispose();
+			});
+			box.show();
+			check();
+		});
 	}
 
 	private html(webview: vscode.Webview, dist: vscode.Uri): string {

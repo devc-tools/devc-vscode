@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- New worktree picks its branch from a list (local branches, and remote ones, fetched while it is open) instead of a typed name; typing a name not listed still makes a new branch from HEAD. A remote-only branch was made anew from HEAD before, even spelled right; now it gets a local branch tracking it.
+- New worktree is on every repo card (worktrees too, and Not in use) and takes three steps, with Back: a source branch (local or remote, fetched while open; the card's first in line), the local branch (the source's name by default; refused when a worktree is on it or it exists and is not the source), and the folder (the branch, `/` as `-`; refused when it exists). A remote-only branch was made anew from HEAD before, even spelled right; picked as the source now, its name tracks it. A bare repo in a hidden folder (`proj/.bare`) gets its worktrees beside it in `proj/`.
 - Source Control: a card's ● adds its checkout to VS Code's Source Control view, git run on its machine (sandboxes included): Merge / Staged / Changes with stage, unstage and discard, commit (smart commit, amend, undo), pull, push, sync, publish, fetch, branches (checkout, create, rename, delete, merge, rebase), stash, tags, remotes, a status bar branch and sync, quick diff and file decorations. It replaces the ● multi-file diff, which is now View All Changes there. Diffs open in the active tab group, even one locked for terminals.
 - ⌘V pastes an image into a herdr-core terminal (macOS): saved on the terminal's machine under `/tmp/devc-paste` and pasted as its path, which Claude Code takes as the image. Pastes older than a day are removed as new ones come.
 - A clicked terminal opens in an editor tab; `devcSidebar.terminalLocation: "panel"` keeps the terminal panel.

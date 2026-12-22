@@ -38,7 +38,7 @@ its `hc` has added (devc-sbx sandboxes, devc containers, SSH hosts), as a card p
 - **Not in use** (a folded section at the bottom, above This computer): the repos and worktrees under a devc machine's
   (`devc-*`) `/workspaces`, at most 3 deep, that have no card, each as an empty card labeled as an
   In use card is (its folder, a worktree's repo, its branch), in one flat list by name. Its **+**
-  starts a shell there, which makes it a card; a main checkout also offers New worktree. With
+  starts a shell there, which makes it a card; it also offers New worktree. With
   more than one machine, a group per machine. While it is open (and the view shows), each card
   has the git mark too, acting as In use's does: one `machine.exec` per machine runs
   `git status` in all of its folders, when opened, then every minute, and on **Refresh**.
@@ -65,12 +65,19 @@ computer, a sandbox, another machine). The clipboard keeps the image. Each paste
 machine's earlier pastes older than a day. Over 8 MB, the image goes as a JPEG. With no image
 on the clipboard, or files copied in Finder, ⌘V pastes as always.
 
-**New worktree** (hover a repo's main checkout, not a worktree): pick a branch from the repo's
-local branches (those no worktree is on yet) and remote ones (refreshed by a fetch while the list
-is open), or type a name not in the list for a new branch from the checkout's HEAD. A remote
-branch gets a local branch of its name tracking it. `git worktree add` runs on the card's machine
-into `<checkout>.worktrees/<branch>` (a `/` in the branch becomes `-`). A shell opens there, so its
-card shows.
+**New worktree** (hover any repo card, a main checkout's or a worktree's), in three steps, Back
+going to the one before; `git worktree add` runs on the card's machine:
+
+1. **Source**: a local or remote branch (refreshed by a fetch while the list is open), the card's
+   branch first in line; a card on no branch offers its commit too.
+2. **Branch**: the worktree's local branch, the source's name unless another is typed (`origin/x`
+   gives `x`). Refused: a branch a worktree is already on, and an existing branch other than the
+   source. A remote source's own name tracks it; any other new name tracks nothing.
+3. **Folder**: the branch, a `/` as `-`, unless another is typed; refused when it exists. It goes
+   in `<main checkout>.worktrees/`; for a bare repo in a hidden folder (`proj/.bare`), in `proj/`
+   beside it; for another bare repo (`app.git`), in `app.worktrees/`.
+
+A shell opens in the new worktree, so its card shows.
 
 **Split** (right-click inside a terminal opened from here): a new shell in the same working folder
 on the same machine. In an editor tab, **Split Right (Same Folder)** and **Split Down (Same
