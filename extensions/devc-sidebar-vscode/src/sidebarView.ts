@@ -7,7 +7,7 @@ import type { HcClient } from './hc';
 import { folderProblem, parseSources, parseWorktreeList, SOURCE_REFS_ARGV, targetProblem, worktreeAddArgv, worktreeFolderName, worktreeHome, type WorktreeSource } from './git';
 import { cardTarget, gitPull, gitPush, type GitTarget } from './gitActions';
 import { basename, buildBoxes, type Card, folderKey, idleRepos } from './model';
-import type { FromView, Grouping, Scope, ToView, ViewState } from './protocol';
+import { type FromView, type Grouping, idleRepoKey, type Scope, type ToView, type ViewState } from './protocol';
 import type { Store } from './store';
 import type { AttachTerminals } from './terminals';
 
@@ -183,9 +183,13 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 			this.onFirstDraw?.();
 		}
 		const state = this.state();
-		// The Sandboxes section's git is read only while the section is open (its key: '*').
-		const open = state.idleOpen.includes('*');
-		this.store.setIdleFolders(new Map(open ? state.idle.map((v) => [v.machine, v.repos.flatMap((r) => r.items.map((it) => it.folder))]) : []));
+		// The Sandboxes section's git is read only while the section is open (its key: '*'): each
+		// repo's main checkout, and the worktrees of a repo that is open.
+		const open = new Set(state.idleOpen);
+		this.store.setIdleFolders(new Map(open.has('*') ? state.idle.map((v) => [v.machine, v.repos.flatMap((r) => [
+			...(r.main ? [r.main.folder] : []),
+			...(open.has(idleRepoKey(v.machine, r.folder)) ? r.worktrees.map((w) => w.folder) : []),
+		])]) : []));
 		this.post({ type: 'state', state });
 	}
 
@@ -286,8 +290,8 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 					break;
 				case 'toggleIdle': {
 					const open = new Set(this.memento.get<string[]>(IDLE_OPEN_KEY) ?? []);
-					if (!open.delete(m.machine)) {
-						open.add(m.machine);
+					if (!open.delete(m.key)) {
+						open.add(m.key);
 					}
 					await this.memento.update(IDLE_OPEN_KEY, [...open]);
 					this.push();

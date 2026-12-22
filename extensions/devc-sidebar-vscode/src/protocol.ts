@@ -45,21 +45,30 @@ export interface BoxView {
 	cards: CardView[];
 }
 
-/** A checkout on a machine with no card: what Sandboxes lists, labeled as a card in a repo box is. */
+/** A checkout under a devc machine's /workspaces: what Sandboxes lists, labeled by folder and branch. */
 export interface IdleItemView {
 	/** Its folder's name. */
 	name: string;
 	folder: string;
 	sub: LabelPart[];
+	/** The key of the card for its folder (in use), or null. */
+	card: string | null;
 	/** Its git counts, once read (only while Sandboxes is open). */
 	git: { ahead: number; behind: number; changes: number } | null;
 }
 
-/** A repo's checkouts in Sandboxes: its main checkout first, then its worktrees. */
+/** A repo in Sandboxes: its main checkout (when found) heads it, its worktrees under it. */
 export interface IdleRepoView {
+	/** The main checkout's folder name. */
 	repo: string;
-	items: IdleItemView[];
+	/** The main checkout's folder: the repo's key. */
+	folder: string;
+	main: IdleItemView | null;
+	worktrees: IdleItemView[];
 }
+
+/** The key in `idleOpen` of a Sandboxes repo whose worktrees show (folded by default). */
+export const idleRepoKey = (machine: string, folder: string): string => `${machine}:${folder}`;
 
 export interface IdleView {
 	machine: string;
@@ -75,7 +84,7 @@ export interface ViewState {
 	host: BoxView[];
 	/** Sandboxes, per machine (devc machines' /workspaces). */
 	idle: IdleView[];
-	/** Machines whose Sandboxes is unfolded. */
+	/** What is open in Sandboxes: `*` for the section, `<machine>/<main folder>` for a repo's worktrees. */
 	idleOpen: string[];
 	/** whether the window has a folder on this computer open */
 	hasWorkspace: boolean;
@@ -104,7 +113,7 @@ export type FromView =
 	| { type: 'setGroup'; group: Grouping }
 	| { type: 'setScope'; scope: Scope }
 	| { type: 'setHostScope'; scope: Scope }
-	| { type: 'toggleIdle'; machine: string }
+	| { type: 'toggleIdle'; key: string }
 	/** A card's git mark, clicked: ↑ push, ↓ pull, ● its changes in a diff. */
 	| { type: 'git'; key: string; action: 'push' | 'pull' | 'changes' }
 	/** A Sandboxes checkout's git mark, clicked. */

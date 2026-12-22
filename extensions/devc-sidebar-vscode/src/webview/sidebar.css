@@ -318,6 +318,86 @@ body {
 	cursor: default;
 }
 
+/* Sandboxes: a repo's main checkout heads its tree; its worktrees hang under it on a line. */
+.card.idle-card .card-head.toggles,
+.card.in-use-card .card-head {
+	cursor: pointer;
+}
+
+.repo-card .card-head > .chevron {
+	flex: none;
+	width: 12px;
+	height: 12px;
+	color: var(--muted);
+	transition: transform 0.1s;
+}
+
+.repo-card .card-head[aria-expanded='true'] > .chevron {
+	transform: rotate(90deg);
+}
+
+.repo-card .card-head > .chevron-space {
+	flex: none;
+	width: 12px;
+}
+
+.card.in-use-card {
+	border-style: dashed;
+	background: transparent;
+}
+
+.in-use {
+	flex: none;
+	padding: 0 2px;
+	border: none;
+	border-radius: 3px;
+	font: inherit;
+	font-size: 0.9em;
+	font-weight: 400;
+	color: var(--muted);
+	background: none;
+	cursor: pointer;
+}
+
+.in-use:hover {
+	color: var(--vscode-foreground);
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.tree-children {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin: 4px 0 0 14px;
+	padding-left: 12px;
+}
+
+.tree-children > .card {
+	position: relative;
+}
+
+/* The line to each worktree: down from the one before, then across into its middle. */
+.tree-children > .card::before {
+	content: '';
+	position: absolute;
+	left: -12px;
+	top: -6px;
+	width: 10px;
+	height: calc(50% + 6px);
+	border-left: 1px solid var(--card-border);
+	border-bottom: 1px solid var(--card-border);
+	border-bottom-left-radius: 4px;
+}
+
+.tree-children > .card:not(:last-child)::after {
+	content: '';
+	position: absolute;
+	left: -12px;
+	top: 50%;
+	bottom: -6px;
+	border-left: 1px solid var(--card-border);
+}
+
 .card-head.idle .name {
 	color: var(--muted);
 }
@@ -430,4 +510,14 @@ svg.agent { fill: currentColor; }
 /* This computer's heading carries its own scope toggle. */
 .host-head .scope {
 	flex: none;
+}
+
+/* Sandboxes' checkouts: plain names (not an empty card's italic), muted when in use. Last, to win. */
+.card.idle-card .card-head .name {
+	font-style: normal;
+	color: var(--vscode-foreground);
+}
+
+.card.idle-card.in-use-card .card-head .name {
+	color: var(--muted);
 }

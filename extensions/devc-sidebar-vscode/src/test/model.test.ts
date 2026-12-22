@@ -192,38 +192,43 @@ suite('model', () => {
 		assert.strictEqual(headBranch(undefined), null);
 	});
 
-	test('idleRepos: checkouts with no card, by machine, then repo (main checkout first), branch only', () => {
+	test('idleRepos: every checkout, a tree per repo (main heads, worktrees by name), in use marked', () => {
 		const found = new Map<string, Found[]>([
 			['devc-b', [{ folder: '/workspaces/z', main: null, branch: 'main' }]],
 			['devc-a', [
-				{ folder: '/workspaces/app', main: null, branch: 'main' },
 				{ folder: '/workspaces/app.worktrees/b', main: '/workspaces/app', branch: 'b' },
+				{ folder: '/workspaces/app', main: null, branch: 'main' },
 				{ folder: '/workspaces/app.worktrees/a', main: '/workspaces/app', branch: null },
 				{ folder: '/workspaces/lib', main: null, branch: 'dev' },
-				{ folder: '/workspaces/used', main: null, branch: 'main' },
+				{ folder: '/workspaces/tools/lib', main: null, branch: 'main' },
+				{ folder: '/workspaces/gone.worktrees/w', main: '/srv/gone', branch: 'w' },
 			]],
 		]);
-		const cards = buildCards([term('devc-a/t1', { cwd: '/workspaces/app' }), term('devc-a/t2', { cwd: '/workspaces/used' })].map(toRow), new Map([
+		const cards = buildCards([term('devc-a/t1', { cwd: '/workspaces/app' }), term('devc-a/t2', { cwd: '/workspaces/app.worktrees/b' })].map(toRow), new Map([
 			[folderKey('devc-a', '/workspaces/app'), git('devc-a', '/workspaces/app')],
-			[folderKey('devc-a', '/workspaces/used'), git('devc-a', '/workspaces/used')],
+			[folderKey('devc-a', '/workspaces/app.worktrees/b'), git('devc-a', '/workspaces/app.worktrees/b')],
 		]));
+		const appKey = cards.find((c) => c.folder === '/workspaces/app')!.key;
+		const bKey = cards.find((c) => c.folder === '/workspaces/app.worktrees/b')!.key;
 		const counts = new Map([[folderKey('devc-a', '/workspaces/lib'), { ahead: 1, behind: 0, changes: 3 }]]);
 		const idle = idleRepos(found, cards, undefined, counts);
-		assert.deepStrictEqual(idle.map((i) => [i.machine, i.repos.map((r) => [r.repo, r.items.map((it) => it.name)])]), [
-			['devc-a', [['app', ['a', 'b']], ['lib', ['lib']]]],
-			['devc-b', [['z', ['z']]]],
+		// Repos by name, then folder: two `lib`s stay apart; a repo whose main wasn't found has none.
+		assert.deepStrictEqual(idle.map((v) => [v.machine, v.repos.map((r) => [r.repo, r.folder, r.main?.name ?? null, r.worktrees.map((w) => w.name)])]), [
+			['devc-a', [
+				['app', '/workspaces/app', 'app', ['a', 'b']],
+				['gone', '/srv/gone', null, ['w']],
+				['lib', '/workspaces/lib', 'lib', []],
+				['lib', '/workspaces/tools/lib', 'lib', []],
+			]],
+			['devc-b', [['z', '/workspaces/z', 'z', []]]],
 		]);
-		assert.deepStrictEqual(idle[0].repos.flatMap((r) => r.items), [
-			{ name: 'a', folder: '/workspaces/app.worktrees/a', sub: [], git: null },
-			{ name: 'b', folder: '/workspaces/app.worktrees/b', sub: [{ text: 'b', kind: 'branch' }], git: null },
-			{ name: 'lib', folder: '/workspaces/lib', sub: [{ text: 'dev', kind: 'branch' }], git: { ahead: 1, behind: 0, changes: 3 } },
+		const [app, , lib] = idle[0].repos;
+		assert.deepStrictEqual(app.main, { name: 'app', folder: '/workspaces/app', sub: [{ text: 'main', kind: 'branch' }], card: appKey, git: null });
+		assert.deepStrictEqual(app.worktrees, [
+			{ name: 'a', folder: '/workspaces/app.worktrees/a', sub: [], card: null, git: null },
+			{ name: 'b', folder: '/workspaces/app.worktrees/b', sub: [{ text: 'b', kind: 'branch' }], card: bKey, git: null },
 		]);
-		// A repo's main checkout comes before its worktrees.
-		const both = idleRepos(new Map([['m', [
-			{ folder: '/workspaces/app.worktrees/a', main: '/workspaces/app', branch: 'a' },
-			{ folder: '/workspaces/app', main: null, branch: 'main' },
-		]]]), []);
-		assert.deepStrictEqual(both[0].repos[0].items.map((it) => it.name), ['app', 'a']);
+		assert.deepStrictEqual(lib.main?.git, { ahead: 1, behind: 0, changes: 3 });
 		assert.deepStrictEqual(idleRepos(found, cards, new Set(['devc-b'])).map((i) => i.machine), ['devc-b']);
 		assert.ok(discoverable('devc-sbx-x') && !discoverable('vps'));
 	});

@@ -7,7 +7,7 @@
 // card (last clicked, its terminal focused, or holding the active tab's file) is outlined.
 
 import { agentMarkPaths, markForApp } from '../agentMarks';
-import type { BoxView, CardView, FilesRoot, FromView, Grouping, IdleItemView, IdleRepoView, IdleView, LabelPart, RowView, Scope, ToView, ViewState } from '../protocol';
+import { type BoxView, type CardView, type FilesRoot, type FromView, type Grouping, type IdleItemView, type IdleRepoView, type IdleView, idleRepoKey, type LabelPart, type RowView, type Scope, type ToView, type ViewState } from '../protocol';
 
 declare function acquireVsCodeApi(): { postMessage(msg: FromView): void };
 const vscode = acquireVsCodeApi();
@@ -236,23 +236,76 @@ function boxEl(b: BoxView, folded: boolean, away: string | undefined, s: ViewSta
 	return h('div', { class: `box${folded ? ' folded' : ''}` }, head, folded ? null : h('div', { class: 'box-cards' }, ...cards()));
 }
 
-/** A Sandboxes checkout, as an In use card with no terminals: + starts one; New worktree as on a card. */
-function idleCard(machine: string, it: IdleItemView): HTMLElement {
-	const head = h('div', { class: 'row card-head idle', title: `${it.folder}\nNo terminals` },
-		cardLabel(it.name, it.sub),
-		iconButton('worktree', `New worktree of ${it.name}`, () => send({ type: 'newIdleWorktree', machine, folder: it.folder })),
-		iconButton('plus', `New terminal in ${it.name}`, () => send({ type: 'newIdleTerminal', machine, folder: it.folder })),
+/**
+ * A Sandboxes checkout's head row: its label (`name`, else its folder's), New worktree and + on
+ * hover, In use (a button to its card) when a card is for it, then its git mark.
+ */
+function idleHead(machine: string, it: IdleItemView, name = it.name): HTMLElement {
+	const inUse = it.card ? h('button', { type: 'button', class: 'in-use', title: 'Go to its card' }, 'In use') : null;
+	inUse?.addEventListener('click', (e) => {
+		e.stopPropagation();
+		send({ type: 'openCard', key: it.card! });
+	});
+	return h('div', { class: 'row card-head idle', title: `${it.folder}${it.card ? '\nIn use' : '\nNo terminals'}` },
+		cardLabel(name, it.sub),
+		iconButton('worktree', `New worktree of ${name}`, () => send({ type: 'newIdleWorktree', machine, folder: it.folder })),
+		iconButton('plus', `New terminal in ${name}`, () => send({ type: 'newIdleTerminal', machine, folder: it.folder })),
+		inUse,
 		gitMark(it.git, (action) => send({ type: 'idleGit', machine, folder: it.folder, action })));
-	return h('section', { class: 'card empty-card idle-card' }, head);
+}
+
+/** A worktree in Sandboxes, as an In use card with no terminals; one in use is dashed and opens its card. */
+function idleCard(machine: string, it: IdleItemView): HTMLElement {
+	const head = idleHead(machine, it);
+	if (it.card) {
+		const key = it.card;
+		head.addEventListener('click', () => send({ type: 'openCard', key }));
+	}
+	return h('section', { class: `card empty-card idle-card${it.card ? ' in-use-card' : ''}` }, head);
 }
 
 /**
- * The keys Sandboxes folds by: the section (open when listed in idleOpen), a machine's group in it
- * and a repo's group in that.
+ * A repo in Sandboxes: its main checkout as the head (with a checkout's actions; the repo's name
+ * when it was not found), its worktrees under it, folded until opened.
  */
+function idleRepo(machine: string, r: IdleRepoView, s: ViewState): HTMLElement {
+	const key = idleRepoKey(machine, r.folder);
+	const many = r.worktrees.length > 0;
+	const open = many && s.idleOpen.includes(key);
+	const toggle = () => send({ type: 'toggleIdle', key });
+	const head = r.main
+		? idleHead(machine, r.main, r.repo)
+		: h('div', { class: 'row card-head idle', title: `${r.folder}\nNot under /workspaces` }, cardLabel(r.repo, []));
+	if (many) {
+		const n = r.worktrees.length;
+		head.dataset.tip += `\n${n} worktree${n === 1 ? '' : 's'}`;
+	}
+	head.prepend(many ? icon('chevron', 'icon chevron') : h('span', { class: 'chevron-space' }));
+	if (many) {
+		head.classList.add('toggles');
+		head.setAttribute('role', 'button');
+		head.setAttribute('tabindex', '0');
+		head.setAttribute('aria-expanded', String(open));
+		head.dataset.focusKey = key;
+		head.addEventListener('click', toggle);
+		head.addEventListener('keydown', (e) => {
+			if (e.target === head && (e.key === 'Enter' || e.key === ' ')) {
+				e.preventDefault();
+				toggle();
+			}
+		});
+	} else if (r.main?.card) {
+		const card = r.main.card;
+		head.addEventListener('click', () => send({ type: 'openCard', key: card }));
+	}
+	const main = h('section', { class: `card empty-card idle-card repo-card${r.main?.card ? ' in-use-card' : ''}` }, head);
+	return h('div', { class: 'tree' }, main,
+		open ? h('div', { class: 'tree-children' }, ...r.worktrees.map((w) => idleCard(machine, w))) : null);
+}
+
+/** The keys Sandboxes folds by: the section (open when listed in idleOpen) and a machine's group in it. */
 const IDLE_KEY = '*';
 const idleGroupKey = (machine: string): string => `idle:${machine}`;
-const idleRepoKey = (machine: string, repo: string): string => `idle:${machine}/${repo}`;
 
 /** An accordion heading as This computer's: chevron, icon, label, count (folded only), then any extra. */
 function sectionHead(key: string, open: boolean, iconName: string, label: string, tip: string, count: number, onToggle: () => void, cls = '', extra: Child = null): HTMLElement {
@@ -274,9 +327,9 @@ function sectionHead(key: string, open: boolean, iconName: string, label: string
 }
 
 /**
- * Sandboxes: devc machines' checkouts under /workspaces with no card, a section of its own above
- * This computer, folded until opened, a box per repo (open by default). More than one machine: a
- * group per machine, open by default.
+ * Sandboxes: devc machines' checkouts under /workspaces, a section of its own above This computer,
+ * folded until opened: a tree per repo (see idleRepo), those in use marked. More than one machine:
+ * a group per machine, open by default.
  */
 function idleSectionEl(s: ViewState): HTMLElement | null {
 	const machines = s.idle.filter((v) => v.repos.length);
@@ -284,31 +337,23 @@ function idleSectionEl(s: ViewState): HTMLElement | null {
 		return null;
 	}
 	const open = s.idleOpen.includes(IDLE_KEY);
-	const countOf = (v: IdleView) => v.repos.reduce((n, r) => n + r.items.length, 0);
+	const countOf = (v: IdleView) => v.repos.length;
 	const count = machines.reduce((n, v) => n + countOf(v), 0);
 	const one = machines.length === 1 ? machines[0].machine : null;
 	const head = sectionHead(`idle:${IDLE_KEY}`, open, 'workspaces', one ? `Sandboxes · ${one}` : 'Sandboxes',
-		'Repos and worktrees under /workspaces with no terminals', count,
-		() => send({ type: 'toggleIdle', machine: IDLE_KEY }), 'host-head');
+		'Repos and worktrees under /workspaces', count,
+		() => send({ type: 'toggleIdle', key: IDLE_KEY }), 'host-head');
 	let body: HTMLElement | null = null;
 	if (open) {
-		const folds = new Set(s.folded);
-		const repoBox = (machine: string, r: IdleRepoView) => {
-			const key = idleRepoKey(machine, r.repo);
-			const folded = folds.has(key);
-			const group = sectionHead(key, !folded, 'repoBox', r.repo, `${r.repo} on ${machine}`, r.items.length,
-				() => send({ type: 'toggleBox', key }));
-			return h('div', { class: `box${folded ? ' folded' : ''}` }, group,
-				folded ? null : h('div', { class: 'box-cards' }, ...r.items.map((it) => idleCard(machine, it))));
-		};
-		const list = (v: IdleView) => h('div', { class: 'box-cards' }, ...v.repos.map((r) => repoBox(v.machine, r)));
+		const list = (v: IdleView) => h('div', { class: 'box-cards' }, ...v.repos.map((r) => idleRepo(v.machine, r, s)));
 		if (one) {
 			body = list(machines[0]);
 		} else {
+			const folds = new Set(s.folded);
 			body = h('div', { class: 'box-cards' }, ...machines.map((v) => {
 				const key = idleGroupKey(v.machine);
 				const folded = folds.has(key);
-				const group = sectionHead(key, !folded, 'machine', v.machine, `${v.machine}: repos and worktrees under /workspaces with no terminals`, countOf(v),
+				const group = sectionHead(key, !folded, 'machine', v.machine, `${v.machine}: repos and worktrees under /workspaces`, countOf(v),
 					() => send({ type: 'toggleBox', key }));
 				return h('div', { class: `box${folded ? ' folded' : ''}` }, group, folded ? null : list(v));
 			}));

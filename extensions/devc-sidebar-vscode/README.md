@@ -36,12 +36,12 @@ its `hc` has added (devc-sbx sandboxes, devc containers, SSH hosts), as a card p
   `mount/` does not, and matches by remote as above. Kept per window.
 - **Workspace repos with no terminal** show as an empty card; its **+** starts a shell there.
 - **Sandboxes** (a folded section at the bottom, above This computer): the repos and worktrees under a devc machine's
-  (`devc-*`) `/workspaces`, at most 3 deep, that have no card, each as an empty card in a box per
-  repo (open by default; the main checkout first, then its worktrees by name), labeled as a card in
-  By repo's boxes is (its folder and branch). Its **+**
-  starts a shell there, which makes it a card; it also offers New worktree. With
-  more than one machine, a group per machine. While it is open (and the view shows), each card
-  has the git mark too, acting as In use's does: one `machine.exec` per machine runs
+  (`devc-*`) `/workspaces`, at most 3 deep, as a tree per repo: its main checkout heads it (name,
+  branch, and a card's actions), its worktrees under it by name, folded until the repo is opened.
+  One that has a card is still listed, dashed and marked **In use** (click it to go to its card).
+  Its **+** starts a shell there, which makes it a card; it also offers New worktree. With
+  more than one machine, a group per machine. While it is open (and the view shows), each repo's
+  main checkout has the git mark too, and an open repo's worktrees, acting as In use's does: one `machine.exec` per machine runs
   `git status` in all of its folders, when opened, then every minute, and on **Refresh**.
   Folded, nothing is read.
 - **Fetch:** ↑ and ↓ are as of the last `git fetch`. **Refresh** fetches every repo with a card

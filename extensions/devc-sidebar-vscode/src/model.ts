@@ -4,7 +4,7 @@
 
 import { normalizeRemote } from './git';
 import type { HcTerminal } from './hc';
-import type { AgentState, BoxView, CardView, Grouping, IdleItemView, IdleView, LabelPart, RowView } from './protocol';
+import type { AgentState, BoxView, CardView, Grouping, IdleItemView, IdleRepoView, IdleView, LabelPart, RowView } from './protocol';
 
 export const STATUS_ORDER: readonly AgentState[] = ['blocked', 'done', 'working', 'idle'];
 
@@ -410,10 +410,10 @@ export function parseFound(out: string): Found[] {
 }
 
 /**
- * Sandboxes on each machine: the found checkouts no card is for, grouped by repo (a worktree's
- * main checkout's folder name, else its own) and labeled as cards in a repo box are (folder, then
- * the branch: the group names the repo), the main checkout first, then by folder name, with their
- * git counts once read (by folderKey).
+ * Sandboxes on each machine: every found checkout, a tree per repo (by its main checkout's folder):
+ * the main checkout, if found, heads it, its worktrees under it by folder name. Repos by name, then
+ * folder. Each is labeled by folder and branch (the tree names the repo), the card that is for it
+ * if any (in use), and its git counts once read (by folderKey).
  */
 export function idleRepos(found: ReadonlyMap<string, readonly Found[]>, cards: readonly Card[], machines?: ReadonlySet<string>,
 	git: ReadonlyMap<string, { ahead: number; behind: number; changes: number }> = new Map()): IdleView[] {
@@ -422,19 +422,26 @@ export function idleRepos(found: ReadonlyMap<string, readonly Found[]>, cards: r
 		if (machines && !machines.has(machine)) {
 			continue;
 		}
-		const used = new Set(cards.filter((c) => c.machine === machine && c.folder).map((c) => c.folder!));
-		const byRepo = new Map<string, { main: boolean; item: IdleItemView }[]>();
-		for (const f of list.filter((x) => !used.has(x.folder))) {
-			const name = basename(f.folder);
-			const repo = f.main ? basename(f.main) : name;
-			const item = { name, folder: f.folder, sub: labelParts(null, f.branch), git: git.get(folderKey(machine, f.folder)) ?? null };
-			byRepo.set(repo, [...(byRepo.get(repo) ?? []), { main: !f.main, item }]);
+		const used = new Map(cards.filter((c) => c.machine === machine && c.folder).map((c) => [c.folder!, c.key]));
+		const byRepo = new Map<string, IdleRepoView>();
+		for (const f of list) {
+			const top = f.main ?? f.folder;
+			const repo = byRepo.get(top) ?? { repo: basename(top), folder: top, main: null, worktrees: [] };
+			byRepo.set(top, repo);
+			const item: IdleItemView = {
+				name: basename(f.folder), folder: f.folder, sub: labelParts(null, f.branch),
+				card: used.get(f.folder) ?? null, git: git.get(folderKey(machine, f.folder)) ?? null,
+			};
+			if (f.main) {
+				repo.worktrees.push(item);
+			} else {
+				repo.main = item;
+			}
 		}
-		const repos = [...byRepo].sort(([a], [b]) => a.localeCompare(b)).map(([repo, items]) => ({
-			repo,
-			items: items.sort((a, b) => Number(b.main) - Number(a.main) || a.item.name.localeCompare(b.item.name) || a.item.folder.localeCompare(b.item.folder))
-				.map((x) => x.item),
-		}));
+		const repos = [...byRepo.values()].sort((a, b) => a.repo.localeCompare(b.repo) || a.folder.localeCompare(b.folder));
+		for (const r of repos) {
+			r.worktrees.sort((a, b) => a.name.localeCompare(b.name) || a.folder.localeCompare(b.folder));
+		}
 		if (repos.length) {
 			out.push({ machine, repos });
 		}
