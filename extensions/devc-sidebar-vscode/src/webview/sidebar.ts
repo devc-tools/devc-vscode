@@ -311,7 +311,7 @@ function boxEl(b: BoxView, folded: boolean, away: string | undefined, s: ViewSta
  * A Sandboxes checkout's head row: its label (`name`, else its folder's), New worktree and + on
  * hover, In use (a button to its card) when a card is for it, then its git mark.
  */
-function idleHead(machine: string, it: IdleItemView, name = it.name): HTMLElement {
+function idleHead(machine: string, it: IdleItemView, name = it.name, repo = true): HTMLElement {
 	const inUse = it.card ? h('button', { type: 'button', class: 'in-use', title: 'Go to its card' }, 'In use') : null;
 	inUse?.addEventListener('click', (e) => {
 		e.stopPropagation();
@@ -320,7 +320,7 @@ function idleHead(machine: string, it: IdleItemView, name = it.name): HTMLElemen
 	return h('div', { class: 'row card-head idle', title: `${it.folder}${it.card ? '\nIn use' : '\nNo terminals'}` },
 		cardLabel(name, it.sub),
 		historyButton(machine, it.folder, name),
-		iconButton('worktree', `New worktree of ${name}`, () => send({ type: 'newIdleWorktree', machine, folder: it.folder })),
+		repo ? iconButton('worktree', `New worktree of ${name}`, () => send({ type: 'newIdleWorktree', machine, folder: it.folder })) : null,
 		iconButton('plus', `New terminal in ${name}`, () => send({ type: 'newIdleTerminal', machine, folder: it.folder })),
 		inUse,
 		gitMark(it.git, (action) => send({ type: 'idleGit', machine, folder: it.folder, action })));
@@ -346,7 +346,7 @@ function idleRepo(machine: string, r: IdleRepoView, s: ViewState): HTMLElement {
 	const open = many && s.idleOpen.includes(key);
 	const toggle = () => send({ type: 'toggleIdle', key });
 	const head = r.main
-		? idleHead(machine, r.main, r.repo)
+		? idleHead(machine, r.main, r.repo, !r.workspaces)
 		: h('div', { class: 'row card-head idle', title: `${r.folder}\nNot under /workspaces` }, cardLabel(r.repo, []));
 	if (many) {
 		const n = r.worktrees.length;

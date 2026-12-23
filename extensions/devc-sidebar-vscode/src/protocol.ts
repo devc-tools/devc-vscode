@@ -65,6 +65,8 @@ export interface IdleRepoView {
 	folder: string;
 	main: IdleItemView | null;
 	worktrees: IdleItemView[];
+	/** /workspaces itself, not a repo: a sandbox with nothing there yet. Offers + only. */
+	workspaces?: true;
 }
 
 /** The key in `idleOpen` of a Sandboxes repo whose worktrees show (folded by default). */

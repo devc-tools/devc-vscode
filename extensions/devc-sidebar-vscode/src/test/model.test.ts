@@ -233,6 +233,15 @@ suite('model', () => {
 		assert.ok(discoverable('devc-sbx-x') && !discoverable('vps'));
 	});
 
+	test('idleRepos: a machine with nothing under /workspaces lists /workspaces until a card is for it', () => {
+		const found = new Map<string, Found[]>([['devc-sbx-new', []], ['devc-a', []]]);
+		const cards = buildCards([term('devc-a/t1', { cwd: '/workspaces' })].map(toRow), new Map([[folderKey('devc-a', '/workspaces'), null]]));
+		assert.deepStrictEqual(idleRepos(found, cards), [{ machine: 'devc-sbx-new', repos: [{
+			repo: '/workspaces', folder: '/workspaces', workspaces: true, worktrees: [],
+			main: { name: '/workspaces', folder: '/workspaces', sub: [], card: null, git: null },
+		}] }]);
+	});
+
 	test('sessionFolders: this computer\'s folders with terminals, nested ones left out', () => {
 		const rows = [
 			term('t1', { cwd: '/Users/me/app' }),

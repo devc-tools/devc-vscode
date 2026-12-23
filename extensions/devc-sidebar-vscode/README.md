@@ -39,7 +39,10 @@ its `hc` has added (devc-sbx sandboxes, devc containers, SSH hosts), as a card p
   (`devc-*`) `/workspaces`, at most 3 deep, as a tree per repo: its main checkout heads it (name,
   branch, and a card's actions), its worktrees under it by name, folded until the repo is opened.
   One that has a card is still listed, dashed and marked **In use** (click it to go to its card).
-  Its **+** starts a shell there, which makes it a card; it also offers New worktree. With
+  Its **+** starts a shell there, which makes it a card; it also offers New worktree. A machine
+  with nothing under `/workspaces` (a new `--volume` sandbox) lists `/workspaces` itself, with only
+  **+**, so its first shell (to clone with) has somewhere to start; once a card is for
+  `/workspaces`, it is In use's and leaves Sandboxes. With
   more than one machine, a group per machine. While it is open (and the view shows), each repo's
   main checkout has the git mark too, and an open repo's worktrees, acting as In use's does: one `machine.exec` per machine runs
   `git status` in all of its folders, when opened, then every minute, and on **Refresh**.

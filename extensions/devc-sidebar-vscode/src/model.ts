@@ -409,11 +409,15 @@ export function parseFound(out: string): Found[] {
 	return found;
 }
 
+/** Where Sandboxes looks for checkouts. */
+export const WORKSPACES = '/workspaces';
+
 /**
  * Sandboxes on each machine: every found checkout, a tree per repo (by its main checkout's folder):
  * the main checkout, if found, heads it, its worktrees under it by folder name. Repos by name, then
  * folder. Each is labeled by folder and branch (the tree names the repo), the card that is for it
- * if any (in use), and its git counts once read (by folderKey).
+ * if any (in use), and its git counts once read (by folderKey). A machine with none lists
+ * /workspaces itself until a card is for it.
  */
 export function idleRepos(found: ReadonlyMap<string, readonly Found[]>, cards: readonly Card[], machines?: ReadonlySet<string>,
 	git: ReadonlyMap<string, { ahead: number; behind: number; changes: number }> = new Map()): IdleView[] {
@@ -441,6 +445,14 @@ export function idleRepos(found: ReadonlyMap<string, readonly Found[]>, cards: r
 		const repos = [...byRepo.values()].sort((a, b) => a.repo.localeCompare(b.repo) || a.folder.localeCompare(b.folder));
 		for (const r of repos) {
 			r.worktrees.sort((a, b) => a.name.localeCompare(b.name) || a.folder.localeCompare(b.folder));
+		}
+		// Nothing under /workspaces (a new volume sandbox): /workspaces itself, until a card is for
+		// it, so the machine has a + for its first shell.
+		if (!repos.length && !used.has(WORKSPACES)) {
+			repos.push({
+				repo: WORKSPACES, folder: WORKSPACES, workspaces: true, worktrees: [],
+				main: { name: WORKSPACES, folder: WORKSPACES, sub: [], card: null, git: null },
+			});
 		}
 		if (repos.length) {
 			out.push({ machine, repos });

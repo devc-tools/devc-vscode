@@ -6,7 +6,7 @@ import type { FilesView } from './filesView';
 import type { HcClient } from './hc';
 import { folderProblem, parseSources, parseWorktreeList, SOURCE_REFS_ARGV, targetProblem, worktreeAddArgv, worktreeFolderName, worktreeHome, type WorktreeSource } from './git';
 import { cardTarget, gitPull, gitPush, type GitTarget } from './gitActions';
-import { basename, buildBoxes, type Card, folderKey, idleRepos } from './model';
+import { basename, buildBoxes, type Card, folderKey, idleRepos, WORKSPACES } from './model';
 import { type AgentSession, parseSessions, resumeLine, sessionsArgv } from './sessions';
 import { type FromView, type Grouping, idleRepoKey, type Scope, type ToView, type ViewState } from './protocol';
 import type { Store } from './store';
@@ -312,7 +312,7 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 					}
 					break;
 				case 'newIdleWorktree':
-					if (this.isFound(m.machine, m.folder)) {
+					if (m.folder !== WORKSPACES && this.isFound(m.machine, m.folder)) {
 						const f = this.store.found.get(m.machine)?.find((x) => x.folder === m.folder);
 						await this.newWorktree(m.machine, m.folder, basename(m.folder), f?.branch ?? null);
 					}
@@ -412,7 +412,9 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 
 	/** A folder Sandboxes lists: only those are acted on from the page. */
 	private isFound(machine: string, folder: string): boolean {
-		return this.store.found.get(machine)?.some((f) => f.folder === folder) ?? false;
+		const found = this.store.found.get(machine);
+		// /workspaces itself is listed for a machine with nothing found there.
+		return (folder === WORKSPACES && found?.length === 0) || (found?.some((f) => f.folder === folder) ?? false);
 	}
 
 	/** A shell in the card's folder, on its machine, attached here. */
