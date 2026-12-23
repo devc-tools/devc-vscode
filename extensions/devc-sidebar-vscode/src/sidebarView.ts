@@ -7,6 +7,7 @@ import type { HcClient } from './hc';
 import { folderProblem, parseSources, parseWorktreeList, SOURCE_REFS_ARGV, targetProblem, worktreeAddArgv, worktreeFolderName, worktreeHome, type WorktreeSource } from './git';
 import { cardTarget, gitPull, gitPush, type GitTarget } from './gitActions';
 import { basename, buildBoxes, type Card, folderKey, idleRepos } from './model';
+import { type AgentSession, parseSessions, resumeLine, sessionsArgv } from './sessions';
 import { type FromView, type Grouping, idleRepoKey, type Scope, type ToView, type ViewState } from './protocol';
 import type { Store } from './store';
 import type { AttachTerminals } from './terminals';
@@ -40,6 +41,8 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 	files: FilesView | undefined;
 	/** A card's ●: its checkout in Source Control. */
 	openChanges: ((t: GitTarget) => Promise<void>) | undefined;
+	/** Each folder's last listed sessions (by folderKey): what a resume may start. */
+	private readonly sessionLists = new Map<string, AgentSession[]>();
 
 	constructor(
 		private readonly extensionUri: vscode.Uri,
@@ -237,6 +240,12 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 					}
 					break;
 				}
+				case 'listSessions':
+					await this.listSessions(m.machine, m.folder);
+					break;
+				case 'resumeSession':
+					await this.resumeSession(m.machine, m.folder, m.id);
+					break;
 				case 'openCard': {
 					const card = this.card(m.key);
 					if (card) {
@@ -343,6 +352,62 @@ export class SidebarView implements vscode.WebviewViewProvider, vscode.Disposabl
 		} catch (err) {
 			void vscode.window.showErrorMessage(`devc Sidebar: ${err instanceof Error ? err.message : String(err)}`);
 		}
+	}
+
+	/** A folder the page shows: a card's, or one Sandboxes lists. Only those are listed or resumed in. */
+	private isShown(machine: string | null, folder: string): boolean {
+		return this.store.cards().some((c) => c.machine === machine && c.folder === folder) || (machine !== null && this.isFound(machine, folder));
+	}
+
+	/**
+	 * Lists a folder's past Claude sessions on its machine and sends them to the page, each with
+	 * the terminal of ours a live Claude process has it open in.
+	 */
+	private async listSessions(machine: string | null, folder: string): Promise<void> {
+		if (!this.isShown(machine, folder)) {
+			return;
+		}
+		let sessions: AgentSession[] = [];
+		let error: string | null = null;
+		try {
+			const r = await this.store.exec(sessionsArgv(folder), '/', machine, 30);
+			if (r.code !== 0) {
+				throw new Error(r.stderr.trim() || `exit ${r.code}`);
+			}
+			sessions = parseSessions(r.stdout, folder);
+			this.sessionLists.set(folderKey(machine, folder), sessions);
+		} catch (err) {
+			error = err instanceof Error ? err.message : String(err);
+		}
+		const addresses = new Set(this.store.rows().map((r) => r.address));
+		this.post({
+			type: 'sessions', machine, folder, error,
+			sessions: sessions.map((x) => {
+				const address = x.terminal && (machine ? `${machine}/${x.terminal}` : x.terminal);
+				return { id: x.id, title: x.title, cwd: x.cwd, updated: x.updated, address: address && addresses.has(address) ? address : null };
+			}),
+		});
+	}
+
+	/**
+	 * A listed session: the terminal of ours it runs in, else `claude --resume` in a new shell at
+	 * the folder it started in, on its machine; listed again once Claude has had time to start.
+	 */
+	private async resumeSession(machine: string | null, folder: string, id: string): Promise<void> {
+		const listed = this.sessionLists.get(folderKey(machine, folder))?.find((x) => x.id === id);
+		if (!listed) {
+			return;
+		}
+		const address = listed.terminal && (machine ? `${machine}/${listed.terminal}` : listed.terminal);
+		const row = address ? this.store.rows().find((r) => r.address === address) : undefined;
+		if (row) {
+			this.terminals.show(row.address, row.label, row.machine);
+			this.activateRow(row.address);
+			return;
+		}
+		const started = await this.terminals.startShell(listed.cwd, machine, resumeLine(listed.id));
+		this.terminals.show(started, 'claude', machine);
+		setTimeout(() => void this.listSessions(machine, folder), 5000);
 	}
 
 	/** A folder Sandboxes lists: only those are acted on from the page. */

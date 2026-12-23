@@ -521,3 +521,36 @@ svg.agent { fill: currentColor; }
 .card.idle-card.in-use-card .card-head .name {
 	color: var(--muted);
 }
+
+/* A pressed clock stays shown while its history drawer is open. */
+.row > .icon-button.on {
+	display: inline-flex;
+	background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground));
+}
+
+/* A card's history drawer: its folder's past Claude sessions, scrolling past a few. */
+.history {
+	max-height: 180px;
+	overflow-y: auto;
+	margin: 2px 0 0 18px;
+	padding-left: 6px;
+	border-left: 1px solid var(--card-border);
+}
+
+.history .row.session {
+	font-weight: 400;
+}
+
+.history .row.session:hover {
+	background: var(--hover);
+}
+
+.history .row.session:not(.running) > .label {
+	color: var(--muted);
+}
+
+.history-note {
+	cursor: default;
+	color: var(--muted);
+	font-style: italic;
+}

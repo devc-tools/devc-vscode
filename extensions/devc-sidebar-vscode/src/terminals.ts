@@ -109,9 +109,9 @@ export class AttachTerminals implements vscode.Disposable {
 		this.show(await this.startShell(cwd, machine), 'shell', machine, place);
 	}
 
-	/** A new herdr-core shell, not attached yet: its address. */
-	async startShell(cwd: string | undefined, machine: string | null): Promise<string> {
-		const r = await this.client.call<{ address: string }>('terminal.run', { cwd, no_parent: true, ...(machine ? { on: machine } : {}) });
+	/** A new herdr-core shell, not attached yet (typing `line` into it, if given): its address. */
+	async startShell(cwd: string | undefined, machine: string | null, line?: string): Promise<string> {
+		const r = await this.client.call<{ address: string }>('terminal.run', { cwd, no_parent: true, ...(line ? { line } : {}), ...(machine ? { on: machine } : {}) });
 		// A machine's terminal comes back as `t3` from its core: address it through ours.
 		return machine && !r.address.includes('/') ? `${machine}/${r.address}` : r.address;
 	}

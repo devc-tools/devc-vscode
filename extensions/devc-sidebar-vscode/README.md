@@ -44,6 +44,13 @@ its `hc` has added (devc-sbx sandboxes, devc containers, SSH hosts), as a card p
   main checkout has the git mark too, and an open repo's worktrees, acting as In use's does: one `machine.exec` per machine runs
   `git status` in all of its folders, when opened, then every minute, and on **Refresh**.
   Folded, nothing is read.
+- **Past sessions** (a card's or a Sandboxes row's clock, on hover): a drawer under it lists the
+  Claude sessions that started in its folder or below, newest first (at most 20), read from the
+  machine's `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR`) with one `machine.exec` each time it is
+  opened. Each shows its title (Claude's custom or own title, else the last prompt) and age; one a
+  live Claude process has open in a terminal is marked **Running**, and clicking it opens that
+  terminal. Clicking any other resumes it: a new shell in the folder it started in, on its machine,
+  running `exec claude --resume <id>`.
 - **Fetch:** ↑ and ↓ are as of the last `git fetch`. **Refresh** fetches every repo with a card
   (once per repo, worktrees share it; Sandboxes' too while it is open), on its machine, never
   asking for credentials. With VS Code's `git.autofetch` on, the same runs every

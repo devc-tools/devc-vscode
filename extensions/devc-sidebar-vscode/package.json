@@ -1079,7 +1079,7 @@
     "build": "npm run compile && npm run bundle",
     "watch": "tsc -watch -p ./",
     "lint": "eslint src",
-    "unit": "mocha --ui tdd out/test/model.test.js out/test/title.test.js out/test/git.test.js out/test/hc.test.js out/test/hcFiles.test.js",
+    "unit": "mocha --ui tdd out/test/model.test.js out/test/title.test.js out/test/git.test.js out/test/hc.test.js out/test/hcFiles.test.js out/test/sessions.test.js",
     "pretest": "npm run build && npm run lint",
     "test": "vscode-test",
     "package:dev": "vsce package --no-dependencies -o devc-sidebar-vscode-dev.vsix && code --install-extension devc-sidebar-vscode-dev.vsix"

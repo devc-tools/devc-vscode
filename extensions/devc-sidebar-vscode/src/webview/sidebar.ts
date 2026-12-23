@@ -7,7 +7,7 @@
 // card (last clicked, its terminal focused, or holding the active tab's file) is outlined.
 
 import { agentMarkPaths, markForApp } from '../agentMarks';
-import { type BoxView, type CardView, type FilesRoot, type FromView, type Grouping, type IdleItemView, type IdleRepoView, type IdleView, idleRepoKey, type LabelPart, type RowView, type Scope, type ToView, type ViewState } from '../protocol';
+import { type BoxView, type CardView, type FilesRoot, type FromView, type Grouping, type IdleItemView, type IdleRepoView, type IdleView, idleRepoKey, type LabelPart, type RowView, type Scope, type SessionView, type ToView, type ViewState } from '../protocol';
 
 declare function acquireVsCodeApi(): { postMessage(msg: FromView): void };
 const vscode = acquireVsCodeApi();
@@ -24,6 +24,8 @@ const ICONS: Record<string, string[]> = {
 	host: ['M2.5 3.5h11v7h-11zM6 13.5h4M8 10.5v3'],
 	terminal: ['M2.5 3.5h11v9h-11zM5 6.5l2 1.5-2 1.5M8.5 10h2.5'],
 	plus: ['M8 3.5v9M3.5 8h9'],
+	// Past sessions: a clock.
+	history: ['M8 2.5a5.5 5.5 0 1 1 0 11a5.5 5.5 0 1 1 0-11M8 5v3.2l2.2 1.3'],
 	// Files radio: Root, the machine's / (a drive); Focused (stacked folders).
 	drive: ['M2.5 9.5h11v3h-11zM2.5 9.5l2-6h7l2 6M10.5 11h1'],
 	workspaces: ['M5 5.5a1 1 0 0 1 1-1h2l1 1h3.5a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM2.5 8v4.5a1 1 0 0 0 1 1H10'],
@@ -187,6 +189,69 @@ function cardLabel(name: string, sub: readonly LabelPart[]): HTMLElement {
 		parts.length ? h('span', { class: 'sub' }, ...parts) : null);
 }
 
+/** A folder's history drawer key: machine and folder. */
+const historyKey = (machine: string | null, folder: string): string => JSON.stringify([machine, folder]);
+/** The drawers open (by historyKey): this page's own, kept until it reloads. */
+const historyOpen = new Set<string>();
+/** Each folder's last listing (by historyKey); `loading` until the first answer comes. */
+const sessionLists = new Map<string, { loading: boolean; sessions: SessionView[]; error: string | null }>();
+
+/** The clock: opens (listing again) or closes the folder's history drawer. Shown while open. */
+function historyButton(machine: string | null, folder: string, name: string): HTMLButtonElement {
+	const key = historyKey(machine, folder);
+	const open = historyOpen.has(key);
+	const b = iconButton('history', open ? `Hide past Claude sessions in ${name}` : `Past Claude sessions in ${name}`, () => {
+		if (historyOpen.delete(key)) {
+			render();
+			return;
+		}
+		historyOpen.add(key);
+		const had = sessionLists.get(key);
+		sessionLists.set(key, { loading: true, sessions: had?.sessions ?? [], error: null });
+		send({ type: 'listSessions', machine, folder });
+		render();
+	});
+	b.setAttribute('aria-pressed', String(open));
+	if (open) {
+		b.classList.add('on');
+	}
+	return b;
+}
+
+/** A folder's history drawer, when open: its past Claude sessions, newest first; a click resumes one. */
+function historyDrawer(machine: string | null, folder: string): HTMLElement | null {
+	const key = historyKey(machine, folder);
+	if (!historyOpen.has(key)) {
+		return null;
+	}
+	const listed = sessionLists.get(key);
+	const note = (text: string) => h('div', { class: 'row history-note' }, h('span', { class: 'label' }, text));
+	const rows = listed?.sessions.length
+		? listed.sessions.map((x) => sessionRow(machine, folder, x))
+		: [note(listed?.error ? `Couldn't list sessions: ${listed.error}` : listed?.loading ? 'Loading…' : 'No past Claude sessions')];
+	return h('div', { class: 'history' }, ...rows);
+}
+
+function sessionRow(machine: string | null, folder: string, x: SessionView): HTMLElement {
+	const when = new Date(x.updated).toLocaleString();
+	const tip = [x.title, '', `Claude · ${when}`, x.cwd, x.id, x.address ? 'Running: click to open its terminal' : 'Click to resume'].join('\n');
+	const el = h('div', { class: `row session${x.address ? ' running' : ''}`, role: 'button', tabindex: '0', title: tip },
+		agentMark({ app: 'claude', state: x.address ? 'working' : 'idle', since: null, msg: null }),
+		h('span', { class: 'label' }, x.title),
+		x.address ? h('span', { class: 'state working' }, 'Running') : null,
+		h('span', { class: 'trail' }, age(x.updated)));
+	el.dataset.focusKey = `session:${x.id}`;
+	const open = () => send(x.address ? { type: 'openRow', address: x.address } : { type: 'resumeSession', machine, folder, id: x.id });
+	el.addEventListener('click', open);
+	el.addEventListener('keydown', (e) => {
+		if (e.key === 'Enter' || e.key === ' ') {
+			e.preventDefault();
+			open();
+		}
+	});
+	return el;
+}
+
 function cardEl(c: CardView, active: boolean): HTMLElement {
 	const idle = !c.top || c.top.status === 'idle';
 	const empty = c.rows.length === 0;
@@ -194,6 +259,7 @@ function cardEl(c: CardView, active: boolean): HTMLElement {
 	const head = h('div', { class: `row card-head${idle ? ' idle' : ''}`, role: 'button', tabindex: '0', title: tip },
 		cardLabel(c.name, c.sub),
 		// Hover-only buttons go left of what always shows, so the git mark never moves.
+		c.folder ? historyButton(c.machine, c.folder, c.name) : null,
 		c.git ? iconButton('worktree', `New worktree of ${c.name}`, () => send({ type: 'newWorktree', key: c.key })) : null,
 		iconButton('plus', c.folder ? `New terminal in ${c.name}` : 'New terminal', () => send({ type: 'newTerminal', key: c.key })),
 		gitMark(c.git, (action) => send({ type: 'git', key: c.key, action })));
@@ -208,6 +274,11 @@ function cardEl(c: CardView, active: boolean): HTMLElement {
 	const card = h('section', { class: `card${c.git ? '' : ' other'}${empty ? ' empty-card' : ''}${active ? ' active' : ''}` }, head);
 	for (const r of c.rows) {
 		card.append(rowEl(r));
+	}
+	// Past sessions after the terminals, so opening it never moves them.
+	const drawer = c.folder ? historyDrawer(c.machine, c.folder) : null;
+	if (drawer) {
+		card.append(drawer);
 	}
 	return card;
 }
@@ -248,6 +319,7 @@ function idleHead(machine: string, it: IdleItemView, name = it.name): HTMLElemen
 	});
 	return h('div', { class: 'row card-head idle', title: `${it.folder}${it.card ? '\nIn use' : '\nNo terminals'}` },
 		cardLabel(name, it.sub),
+		historyButton(machine, it.folder, name),
 		iconButton('worktree', `New worktree of ${name}`, () => send({ type: 'newIdleWorktree', machine, folder: it.folder })),
 		iconButton('plus', `New terminal in ${name}`, () => send({ type: 'newIdleTerminal', machine, folder: it.folder })),
 		inUse,
@@ -261,7 +333,7 @@ function idleCard(machine: string, it: IdleItemView): HTMLElement {
 		const key = it.card;
 		head.addEventListener('click', () => send({ type: 'openCard', key }));
 	}
-	return h('section', { class: `card empty-card idle-card${it.card ? ' in-use-card' : ''}` }, head);
+	return h('section', { class: `card empty-card idle-card${it.card ? ' in-use-card' : ''}` }, head, historyDrawer(machine, it.folder));
 }
 
 /**
@@ -298,7 +370,8 @@ function idleRepo(machine: string, r: IdleRepoView, s: ViewState): HTMLElement {
 		const card = r.main.card;
 		head.addEventListener('click', () => send({ type: 'openCard', key: card }));
 	}
-	const main = h('section', { class: `card empty-card idle-card repo-card${r.main?.card ? ' in-use-card' : ''}` }, head);
+	const main = h('section', { class: `card empty-card idle-card repo-card${r.main?.card ? ' in-use-card' : ''}` }, head,
+		r.main ? historyDrawer(machine, r.main.folder) : null);
 	return h('div', { class: 'tree' }, main,
 		open ? h('div', { class: 'tree-children' }, ...r.worktrees.map((w) => idleCard(machine, w))) : null);
 }
@@ -466,6 +539,8 @@ window.addEventListener('message', (e: MessageEvent<ToView>) => {
 		}
 		drawn = text;
 		state = msg.state;
+	} else if (msg.type === 'sessions') {
+		sessionLists.set(historyKey(msg.machine, msg.folder), { loading: false, sessions: msg.sessions, error: msg.error });
 	} else if (msg.type === 'error') {
 		if (msg.message === error) {
 			return;

@@ -99,13 +99,31 @@ export interface ViewState {
 	filesRoot: FilesRoot;
 }
 
+/** A past Claude session in a card's history drawer. */
+export interface SessionView {
+	id: string;
+	title: string;
+	/** The folder it started in. */
+	cwd: string;
+	/** Last activity, epoch ms. */
+	updated: number;
+	/** The terminal (its address) a live Claude process has it open in, if one of ours. */
+	address: string | null;
+}
+
 export type ToView =
 	| { type: 'state'; state: ViewState }
+	/** A folder's past sessions, as `listSessions` asked; `error` when they couldn't be read. */
+	| { type: 'sessions'; machine: string | null; folder: string; sessions: SessionView[]; error: string | null }
 	| { type: 'error'; message: string | null };
 
 export type FromView =
 	| { type: 'ready' }
 	| { type: 'openRow'; address: string }
+	/** A card's history drawer, opened: list the folder's past Claude sessions. */
+	| { type: 'listSessions'; machine: string | null; folder: string }
+	/** A listed session, clicked: its terminal if it runs in one, else resumed in a new one. */
+	| { type: 'resumeSession'; machine: string | null; folder: string; id: string }
 	| { type: 'openCard'; key: string }
 	| { type: 'endRow'; address: string }
 	| { type: 'newTerminal'; key: string }
